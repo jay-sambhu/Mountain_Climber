@@ -1,12 +1,13 @@
 extends Node3D
 
-enum ObstacleType { SLIDER, SPINNER }
+enum ObstacleType { SLIDER, SPINNER, PENDULUM }
 
 @export var obstacle_type: ObstacleType = ObstacleType.SLIDER
 @export var speed: float = 2.4
 @export var move_range: float = 2.6
 @export var spin_speed: float = 1.8
 @export var phase: float = 0.0
+@export var max_swing_angle: float = 0.78
 
 var elapsed: float = 0.0
 var hazard_node: Node3D
@@ -153,6 +154,92 @@ func setup_spinner(length: float, bark_mat: Material, wood_cap_mat: Material, ba
 	add_child(pivot)
 
 
+func setup_pendulum(frame_width: float, wood_mat: Material, rock_mat: Material, iron_mat: Material, p_speed: float, p_phase: float) -> void:
+	obstacle_type = ObstacleType.PENDULUM
+	speed = p_speed
+	phase = p_phase
+	max_swing_angle = 0.78
+
+	var frame_h: float = 4.6
+	# Sturdy rustic wooden archway holding the swinging rock
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var p_cyl := CylinderMesh.new()
+		p_cyl.top_radius = 0.16
+		p_cyl.bottom_radius = 0.22
+		p_cyl.height = frame_h
+		p_cyl.radial_segments = 7
+		p_cyl.material = wood_mat
+		post.mesh = p_cyl
+		post.position = Vector3(side * frame_width * 0.5, frame_h * 0.5 - 0.15, 0.0)
+		add_child(post)
+
+	var cross := MeshInstance3D.new()
+	var c_cyl := CylinderMesh.new()
+	c_cyl.top_radius = 0.16
+	c_cyl.bottom_radius = 0.16
+	c_cyl.height = frame_width + 0.8
+	c_cyl.radial_segments = 7
+	c_cyl.material = wood_mat
+	cross.mesh = c_cyl
+	cross.rotation.z = PI * 0.5
+	cross.position = Vector3(0.0, frame_h - 0.2, 0.0)
+	add_child(cross)
+
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0.0, frame_h - 0.2, 0.0)
+
+	# Rope / chain hanging down
+	var rope_len: float = 3.2
+	var rope := MeshInstance3D.new()
+	var r_cyl := CylinderMesh.new()
+	r_cyl.top_radius = 0.05
+	r_cyl.bottom_radius = 0.05
+	r_cyl.height = rope_len
+	r_cyl.radial_segments = 6
+	r_cyl.material = iron_mat
+	rope.mesh = r_cyl
+	rope.position = Vector3(0.0, -rope_len * 0.5, 0.0)
+	pivot.add_child(rope)
+
+	# Swinging boulder hazard at end of chain
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 1
+	area.body_entered.connect(_on_body_entered)
+	area.position = Vector3(0.0, -rope_len, 0.0)
+
+	var col := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.68
+	col.shape = sphere
+	area.add_child(col)
+
+	var rock := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.72
+	sm.height = 1.32
+	sm.radial_segments = 7
+	sm.rings = 3
+	sm.material = rock_mat
+	rock.mesh = sm
+	area.add_child(rock)
+
+	var ring := MeshInstance3D.new()
+	var ring_m := CylinderMesh.new()
+	ring_m.top_radius = 0.76
+	ring_m.bottom_radius = 0.76
+	ring_m.height = 0.14
+	ring_m.radial_segments = 7
+	ring_m.material = iron_mat
+	ring.mesh = ring_m
+	area.add_child(ring)
+
+	pivot.add_child(area)
+	hazard_node = pivot
+	add_child(pivot)
+
+
 func _process(delta: float) -> void:
 	if hazard_node == null or not is_visible_in_tree():
 		return
@@ -162,6 +249,8 @@ func _process(delta: float) -> void:
 		hazard_node.position.x = base_pos.x + offset
 		hazard_node.rotation.z = -offset * 1.45
 		hazard_node.rotation.x = sin(elapsed * speed * 0.7 + phase) * 0.22
+	elif obstacle_type == ObstacleType.PENDULUM:
+		hazard_node.rotation.z = sin(elapsed * speed + phase) * max_swing_angle
 	else:
 		hazard_node.rotate_y(spin_speed * delta)
 

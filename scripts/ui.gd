@@ -5,24 +5,39 @@ signal resume_pressed
 signal restart_pressed
 signal menu_pressed
 signal login_changed(player_name: String)
+signal flag_selected(flag_id: String)
 
 const SAVE_PATH: String = "user://player.cfg"
 
+const CAMP_NAMES: Dictionary = {
+	0: "Pokhara",
+	50: "Nayapul",
+	100: "Ulleri",
+	150: "Ghorepani",
+	200: "Tadapani",
+	250: "Deurali",
+	300: "Poon Hill",
+}
+
 var player_name: String = ""
 var best_time: float = 0.0
+var selected_flag_id: String = "nepal"
 
 var login_panel: PanelContainer
 var name_input: LineEdit
 var menu_panel: PanelContainer
 var welcome_label: Label
 var best_label: Label
+var menu_flag_preview: TextureRect
+var menu_flag_label: Label
+
+var store_panel: PanelContainer
+var store_buttons: Dictionary = {}
 
 var hud_root: Control
 var hud_name_label: Label
-var hud_dist_label: Label
 var hud_cp_label: Label
 var hud_timer_label: Label
-var hud_progress: ProgressBar
 var toast_label: Label
 var toast_timer: float = 0.0
 
@@ -32,12 +47,17 @@ var finish_stats_label: Label
 
 
 func _ready() -> void:
-	_build_ui()
 	_load_profile()
+	_build_ui()
+	flag_selected.emit(selected_flag_id)
 	if player_name.is_empty():
 		show_login()
 	else:
 		show_menu()
+
+
+func get_selected_flag_id() -> String:
+	return selected_flag_id
 
 
 func _process(delta: float) -> void:
@@ -52,12 +72,14 @@ func _load_profile() -> void:
 	if cfg.load(SAVE_PATH) == OK:
 		player_name = str(cfg.get_value("player", "name", ""))
 		best_time = float(cfg.get_value("player", "best_time", 0.0))
+		selected_flag_id = str(cfg.get_value("player", "flag_id", "nepal"))
 
 
 func _save_profile() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "name", player_name)
 	cfg.set_value("player", "best_time", best_time)
+	cfg.set_value("player", "flag_id", selected_flag_id)
 	cfg.save(SAVE_PATH)
 
 
@@ -90,6 +112,8 @@ func _make_centered_panel(width: float) -> PanelContainer:
 
 
 func _build_ui() -> void:
+	var flag_lib = load("res://scripts/flag_library.gd")
+
 	# --- LOGIN PANEL ---
 	login_panel = _make_centered_panel(360)
 	var login_vbox := VBoxContainer.new()
@@ -103,9 +127,9 @@ func _build_ui() -> void:
 	login_vbox.add_child(login_title)
 
 	var login_sub := Label.new()
-	login_sub.text = "Enter your name or continue as Guest"
+	login_sub.text = "Annapurna Trail • Pokhara → Poon Hill"
 	login_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	login_sub.modulate = Color(0.8, 0.86, 0.94)
+	login_sub.modulate = Color(0.8, 0.88, 0.96)
 	login_vbox.add_child(login_sub)
 
 	name_input = LineEdit.new()
@@ -126,9 +150,9 @@ func _build_ui() -> void:
 	login_vbox.add_child(guest_btn)
 
 	# --- START MENU PANEL ---
-	menu_panel = _make_centered_panel(400)
+	menu_panel = _make_centered_panel(420)
 	var menu_vbox := VBoxContainer.new()
-	menu_vbox.add_theme_constant_override("separation", 12)
+	menu_vbox.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu_vbox)
 
 	var title := Label.new()
@@ -137,10 +161,31 @@ func _build_ui() -> void:
 	title.add_theme_font_size_override("font_size", 32)
 	menu_vbox.add_child(title)
 
+	var route_sub := Label.new()
+	route_sub.text = "Annapurna Trail • Pokhara → Poon Hill"
+	route_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	route_sub.modulate = Color(0.76, 0.90, 1.0)
+	menu_vbox.add_child(route_sub)
+
 	welcome_label = Label.new()
 	welcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	welcome_label.modulate = Color(0.98, 0.86, 0.45)
 	menu_vbox.add_child(welcome_label)
+
+	var flag_row := HBoxContainer.new()
+	flag_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	flag_row.add_theme_constant_override("separation", 10)
+	menu_vbox.add_child(flag_row)
+
+	menu_flag_preview = TextureRect.new()
+	menu_flag_preview.custom_minimum_size = Vector2(48, 32)
+	menu_flag_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	menu_flag_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	flag_row.add_child(menu_flag_preview)
+
+	menu_flag_label = Label.new()
+	menu_flag_label.modulate = Color(0.9, 0.94, 0.98)
+	flag_row.add_child(menu_flag_label)
 
 	best_label = Label.new()
 	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -149,13 +194,19 @@ func _build_ui() -> void:
 
 	var play_btn := Button.new()
 	play_btn.text = "PLAY"
-	play_btn.custom_minimum_size = Vector2(0, 48)
+	play_btn.custom_minimum_size = Vector2(0, 46)
 	play_btn.pressed.connect(func(): play_pressed.emit())
 	menu_vbox.add_child(play_btn)
 
+	var store_btn := Button.new()
+	store_btn.text = "Base Camp Store (Flags)"
+	store_btn.custom_minimum_size = Vector2(0, 40)
+	store_btn.pressed.connect(show_store)
+	menu_vbox.add_child(store_btn)
+
 	var switch_btn := Button.new()
 	switch_btn.text = "Switch User / Logout"
-	switch_btn.custom_minimum_size = Vector2(0, 36)
+	switch_btn.custom_minimum_size = Vector2(0, 34)
 	switch_btn.pressed.connect(show_login)
 	menu_vbox.add_child(switch_btn)
 
@@ -166,7 +217,55 @@ func _build_ui() -> void:
 	controls_hint.modulate = Color(0.78, 0.82, 0.88)
 	menu_vbox.add_child(controls_hint)
 
-	# --- IN-GAME HUD ---
+	# --- BASE CAMP STORE (ASIAN COUNTRY FLAGS) ---
+	store_panel = _make_centered_panel(540)
+	var store_vbox := VBoxContainer.new()
+	store_vbox.add_theme_constant_override("separation", 12)
+	store_panel.add_child(store_vbox)
+
+	var store_title := Label.new()
+	store_title.text = "BASE CAMP STORE"
+	store_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	store_title.add_theme_font_size_override("font_size", 28)
+	store_title.modulate = Color(1.0, 0.88, 0.35)
+	store_vbox.add_child(store_title)
+
+	var store_sub := Label.new()
+	store_sub.text = "Choose your Asian country flag for all Camps & Poon Hill Summit"
+	store_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	store_sub.modulate = Color(0.82, 0.88, 0.96)
+	store_vbox.add_child(store_sub)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	store_vbox.add_child(grid)
+
+	for fid in flag_lib.FLAG_ORDER:
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 4)
+		var tex_rect := TextureRect.new()
+		tex_rect.texture = flag_lib.get_flag_texture(fid)
+		tex_rect.custom_minimum_size = Vector2(96, 64)
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		card.add_child(tex_rect)
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(110, 32)
+		btn.pressed.connect(func(): _on_flag_picked(fid))
+		card.add_child(btn)
+		store_buttons[fid] = btn
+		grid.add_child(card)
+
+	var back_btn := Button.new()
+	back_btn.text = "Back to Menu"
+	back_btn.custom_minimum_size = Vector2(0, 40)
+	back_btn.pressed.connect(show_menu)
+	store_vbox.add_child(back_btn)
+
+	# --- IN-GAME HUD (no distance readout!) ---
 	hud_root = Control.new()
 	hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -174,7 +273,7 @@ func _build_ui() -> void:
 
 	var hud_card := PanelContainer.new()
 	hud_card.position = Vector2(16, 16)
-	hud_card.custom_minimum_size = Vector2(240, 0)
+	hud_card.custom_minimum_size = Vector2(230, 0)
 	hud_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.11, 0.16, 0.72)))
 	hud_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(hud_card)
@@ -194,7 +293,7 @@ func _build_ui() -> void:
 
 	hud_cp_label = Label.new()
 	hud_cp_label.modulate = Color(0.45, 0.95, 0.58)
-	hud_cp_label.text = "Base Camp"
+	hud_cp_label.text = "Camp: Pokhara"
 	hud_vbox.add_child(hud_cp_label)
 
 	toast_label = Label.new()
@@ -241,7 +340,7 @@ func _build_ui() -> void:
 
 	# --- FINISH PANEL (top-center so the orbiting celebration camera stays clear!) ---
 	finish_panel = PanelContainer.new()
-	finish_panel.custom_minimum_size = Vector2(390, 0)
+	finish_panel.custom_minimum_size = Vector2(400, 0)
 	finish_panel.anchor_left = 0.5
 	finish_panel.anchor_right = 0.5
 	finish_panel.anchor_top = 0.04
@@ -261,7 +360,7 @@ func _build_ui() -> void:
 	fin_vbox.add_child(fin_title)
 
 	var fin_sub := Label.new()
-	fin_sub.text = "You conquered the Mountain Summit!"
+	fin_sub.text = "You conquered Poon Hill Summit!"
 	fin_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fin_sub.modulate = Color(0.85, 0.94, 1.0)
 	fin_vbox.add_child(fin_sub)
@@ -286,6 +385,33 @@ func _build_ui() -> void:
 	fin_menu_btn.custom_minimum_size = Vector2(140, 42)
 	fin_menu_btn.pressed.connect(func(): menu_pressed.emit())
 	fin_btn_row.add_child(fin_menu_btn)
+
+	_refresh_flag_ui()
+
+
+func _refresh_flag_ui() -> void:
+	var flag_lib = load("res://scripts/flag_library.gd")
+	var fname: String = str(flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"))
+	if menu_flag_preview:
+		menu_flag_preview.texture = flag_lib.get_flag_texture(selected_flag_id)
+	if menu_flag_label:
+		menu_flag_label.text = "Flag: %s" % fname
+	for fid in store_buttons.keys():
+		var btn: Button = store_buttons[fid]
+		var label_name: String = str(flag_lib.FLAG_NAMES.get(fid, fid))
+		if fid == selected_flag_id:
+			btn.text = "✓ %s" % label_name
+			btn.modulate = Color(0.55, 1.0, 0.65)
+		else:
+			btn.text = label_name
+			btn.modulate = Color(1, 1, 1)
+
+
+func _on_flag_picked(flag_id: String) -> void:
+	selected_flag_id = flag_id
+	_save_profile()
+	_refresh_flag_ui()
+	flag_selected.emit(flag_id)
 
 
 func _on_login_pressed() -> void:
@@ -315,6 +441,7 @@ func _format_time(seconds: float) -> String:
 func _hide_all() -> void:
 	login_panel.visible = false
 	menu_panel.visible = false
+	store_panel.visible = false
 	hud_root.visible = false
 	pause_panel.visible = false
 	finish_panel.visible = false
@@ -328,12 +455,19 @@ func show_login() -> void:
 
 func show_menu() -> void:
 	_hide_all()
+	_refresh_flag_ui()
 	welcome_label.text = "Climber: %s" % player_name
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
 	else:
 		best_label.text = "Best Time: --:--"
 	menu_panel.visible = true
+
+
+func show_store() -> void:
+	_hide_all()
+	_refresh_flag_ui()
+	store_panel.visible = true
 
 
 func show_hud() -> void:
@@ -364,11 +498,8 @@ func show_finish(run_time: float) -> void:
 
 
 func update_hud(_distance_m: float, checkpoint_m: int, run_time: float) -> void:
-	if checkpoint_m <= 0:
-		hud_cp_label.text = "Checkpoint: Base Camp"
-	else:
-		var cp_num: int = checkpoint_m / 50
-		hud_cp_label.text = "Checkpoint: Camp %d" % cp_num
+	var camp_name: String = str(CAMP_NAMES.get(checkpoint_m, "Pokhara"))
+	hud_cp_label.text = "Camp: %s" % camp_name
 	hud_timer_label.text = "Time: %s" % _format_time(run_time)
 
 

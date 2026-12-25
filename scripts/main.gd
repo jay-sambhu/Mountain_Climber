@@ -14,6 +14,7 @@ var current_checkpoint_m: int = 0
 func _ready() -> void:
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
+	hill.set_selected_flag(ui.get_selected_flag_id())
 	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 
 	hill.checkpoint_reached.connect(_on_checkpoint_reached)
@@ -24,6 +25,7 @@ func _ready() -> void:
 	ui.resume_pressed.connect(_resume_game)
 	ui.restart_pressed.connect(_start_new_run)
 	ui.menu_pressed.connect(_return_to_menu)
+	ui.flag_selected.connect(_on_flag_selected)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -35,7 +37,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	# Camera-aware lazy chunk rendering (ahead OR backward when looking around!)
 	hill.update_visibility(player.global_position, player.get_camera_forward())
 
 	if state == GameState.PLAYING:
@@ -54,7 +55,7 @@ func _start_new_run() -> void:
 	state = GameState.PLAYING
 	ui.show_hud()
 	player.set_controls_enabled(true)
-	ui.show_toast("Reach the Summit!", Color(1.0, 0.92, 0.45), 2.5)
+	ui.show_toast("Climb to Poon Hill!", Color(1.0, 0.92, 0.45), 2.6)
 
 
 func _pause_game() -> void:
@@ -81,18 +82,20 @@ func _return_to_menu() -> void:
 	ui.show_menu()
 
 
+func _on_flag_selected(flag_id: String) -> void:
+	hill.set_selected_flag(flag_id)
+
+
 func _on_checkpoint_reached(meters: int, spawn_pos: Vector3) -> void:
 	current_checkpoint_m = meters
 	player.set_checkpoint(spawn_pos)
-	var camp_num: int = meters / 50
-	ui.show_toast("Camp %d Reached!" % camp_num, Color(0.35, 1.0, 0.5), 2.4)
+	var camp_name: String = hill.get_camp_name(meters)
+	ui.show_toast("%s Reached!" % camp_name, Color(0.35, 1.0, 0.5), 2.4)
 
 
 func _on_player_respawned() -> void:
-	if current_checkpoint_m <= 0:
-		ui.show_toast("Respawned at Base Camp", Color(1.0, 0.65, 0.3), 1.6)
-	else:
-		ui.show_toast("Respawned at Camp %d" % (current_checkpoint_m / 50), Color(1.0, 0.65, 0.3), 1.6)
+	var camp_name: String = hill.get_camp_name(current_checkpoint_m)
+	ui.show_toast("Respawned at %s" % camp_name, Color(1.0, 0.65, 0.3), 1.6)
 
 
 func _on_summit_reached() -> void:
