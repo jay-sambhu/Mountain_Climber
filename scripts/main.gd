@@ -53,7 +53,7 @@ func _start_new_run() -> void:
 	state = GameState.PLAYING
 	ui.show_hud()
 	player.set_controls_enabled(true)
-	ui.show_toast("Reach the 300m Summit!", Color(1.0, 0.92, 0.45), 2.5)
+	ui.show_toast("Reach the Summit!", Color(1.0, 0.92, 0.45), 2.5)
 
 
 func _pause_game() -> void:
@@ -82,11 +82,15 @@ func _return_to_menu() -> void:
 func _on_checkpoint_reached(meters: int, spawn_pos: Vector3) -> void:
 	current_checkpoint_m = meters
 	player.set_checkpoint(spawn_pos)
-	ui.show_toast("Checkpoint %dm Reached!" % meters, Color(0.35, 1.0, 0.5), 2.4)
+	var camp_num: int = meters / 50
+	ui.show_toast("Camp %d Reached!" % camp_num, Color(0.35, 1.0, 0.5), 2.4)
 
 
 func _on_player_respawned() -> void:
-	ui.show_toast("Respawned at %dm" % current_checkpoint_m, Color(1.0, 0.65, 0.3), 1.6)
+	if current_checkpoint_m <= 0:
+		ui.show_toast("Respawned at Base Camp", Color(1.0, 0.65, 0.3), 1.6)
+	else:
+		ui.show_toast("Respawned at Camp %d" % (current_checkpoint_m / 50), Color(1.0, 0.65, 0.3), 1.6)
 
 
 func _on_summit_reached() -> void:

@@ -187,24 +187,15 @@ func _build_ui() -> void:
 	hud_name_label.modulate = Color(0.98, 0.86, 0.45)
 	hud_vbox.add_child(hud_name_label)
 
-	hud_dist_label = Label.new()
-	hud_dist_label.add_theme_font_size_override("font_size", 18)
-	hud_vbox.add_child(hud_dist_label)
-
-	hud_progress = ProgressBar.new()
-	hud_progress.min_value = 0
-	hud_progress.max_value = 300
-	hud_progress.show_percentage = false
-	hud_progress.custom_minimum_size = Vector2(200, 12)
-	hud_vbox.add_child(hud_progress)
+	hud_timer_label = Label.new()
+	hud_timer_label.text = "Time: 00:00"
+	hud_timer_label.add_theme_font_size_override("font_size", 18)
+	hud_vbox.add_child(hud_timer_label)
 
 	hud_cp_label = Label.new()
 	hud_cp_label.modulate = Color(0.45, 0.95, 0.58)
+	hud_cp_label.text = "Base Camp"
 	hud_vbox.add_child(hud_cp_label)
-
-	hud_timer_label = Label.new()
-	hud_timer_label.text = "Time: 00:00"
-	hud_vbox.add_child(hud_timer_label)
 
 	toast_label = Label.new()
 	toast_label.anchor_left = 0.5
@@ -353,11 +344,12 @@ func show_finish(run_time: float) -> void:
 	finish_panel.visible = true
 
 
-func update_hud(distance_m: float, checkpoint_m: int, run_time: float) -> void:
-	var clamped_dist: float = clamp(distance_m, 0.0, 300.0)
-	hud_dist_label.text = "%d / 300 m" % int(clamped_dist)
-	hud_progress.value = clamped_dist
-	hud_cp_label.text = "Checkpoint: %dm" % checkpoint_m
+func update_hud(_distance_m: float, checkpoint_m: int, run_time: float) -> void:
+	if checkpoint_m <= 0:
+		hud_cp_label.text = "Checkpoint: Base Camp"
+	else:
+		var cp_num: int = checkpoint_m / 50
+		hud_cp_label.text = "Checkpoint: Camp %d" % cp_num
 	hud_timer_label.text = "Time: %s" % _format_time(run_time)
 
 
