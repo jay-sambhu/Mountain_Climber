@@ -10,6 +10,24 @@ const VISIBLE_FAR: float = 88.0
 const VISIBLE_SIDE: float = 48.0
 
 const LEVEL_CONFIGS: Dictionary = {
+	0: {
+		"title": "Tutorial: Practice Trail",
+		"start_name": "Training Camp",
+		"mid_name": "Stair Practice",
+		"end_name": "Tutorial Peak",
+		"length": 45,
+		"biome": "green",
+		"difficulty": "Tutorial",
+		"river_idx": -1,
+		"river_name": "",
+		"stairs_start": 25.0,
+		"stairs_end": 35.0,
+		"obstacles": [],
+		"obs_interval": 99,
+		"obs_speed_mult": 0.6,
+		"gaps": false,
+		"slope_scale": 0.14,
+	},
 	1: {
 		"title": "Level 1: Pokhara → Nayapul",
 		"start_name": "Pokhara",
@@ -139,7 +157,7 @@ var mat_selected_flag: StandardMaterial3D
 
 
 static func get_level_config(level_num: int) -> Dictionary:
-	return LEVEL_CONFIGS.get(clampi(level_num, 1, 5), LEVEL_CONFIGS[1])
+	return LEVEL_CONFIGS.get(clampi(level_num, 0, 5), LEVEL_CONFIGS[1])
 
 
 func _ready() -> void:
@@ -211,7 +229,7 @@ func set_selected_flag(flag_id: String) -> void:
 
 
 func build_level(level_num: int) -> void:
-	current_level = clampi(level_num, 1, 5)
+	current_level = clampi(level_num, 0, 5)
 	current_config = LEVEL_CONFIGS[current_level]
 
 	if level_container != null:
@@ -426,7 +444,7 @@ func _build_hill() -> void:
 
 		# Level-specific obstacle mix!
 		var near_mid: bool = (abs(int(d0) - mid_dist) <= 5) or (abs(int(d1) - mid_dist) <= 5)
-		if (not is_cp) and (not is_river) and (not is_gap) and (not is_stairs) and (not near_mid) and (dm >= 14.0) and (dm < total_len - 12.0):
+		if (not obs_types.is_empty()) and (not is_cp) and (not is_river) and (not is_gap) and (not is_stairs) and (not near_mid) and (dm >= 14.0) and (dm < total_len - 12.0):
 			if (i % obs_interval) == 1:
 				var obs_script = load("res://scripts/obstacle.gd")
 				var obs := Node3D.new()
@@ -441,6 +459,26 @@ func _build_hill() -> void:
 				else:
 					obs.setup_pendulum(PATH_WIDTH + 0.8, mat_plank, mat_rock_dark, mat_iron, 1.75 * obs_speed_mult, float(i))
 				seg_root.add_child(obs)
+
+		# Clear floating 3D guide signs in Level 0 (Tutorial Trail)
+		if current_level == 0:
+			var tut_text: String = ""
+			if i == 0:
+				tut_text = "MOVE: W / A / S / D  or  ARROW KEYS"
+			elif i == 2:
+				tut_text = "CAMERA: Move Mouse to Look Around"
+			elif i == 3:
+				tut_text = "JUMP: Press SPACE"
+			elif i == 5:
+				tut_text = "SIDI / STAIRS: Hold SHIFT + W / UP"
+			if not tut_text.is_empty():
+				var sign_lbl := Label3D.new()
+				sign_lbl.text = tut_text
+				sign_lbl.font_size = 42
+				sign_lbl.position = Vector3(0.0, 2.7, 0.0)
+				sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				sign_lbl.modulate = Color(1.0, 0.92, 0.30)
+				seg_root.add_child(sign_lbl)
 
 		level_container.add_child(seg_root)
 		segments.append({"node": seg_root, "dist": dm})

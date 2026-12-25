@@ -8,6 +8,7 @@ signal menu_pressed
 signal login_changed(player_name: String)
 signal flag_selected(flag_id: String)
 signal bag_selected(bag_id: String)
+signal sensitivity_changed(val: float)
 signal mute_toggled
 signal ui_clicked
 
@@ -28,6 +29,7 @@ const PACK_TINTS: Dictionary = {
 }
 
 const LEVEL_LABELS: Array[Dictionary] = [
+	{"num": 0, "name": "Tutorial: Practice Trail", "diff": "Learn"},
 	{"num": 1, "name": "Level 1: Pokhara → Nayapul", "diff": "Easy"},
 	{"num": 2, "name": "Level 2: Nayapul → Ulleri", "diff": "Easy-Med"},
 	{"num": 3, "name": "Level 3: Ulleri → Ghorepani", "diff": "Medium"},
@@ -39,8 +41,10 @@ var player_name: String = ""
 var best_time: float = 0.0
 var selected_flag_id: String = "nepal"
 var selected_bag_id: String = "nepal"
+var mouse_sens: float = 0.003
 var selected_level: int = 1
 var unlocked_level: int = 1
+var _previous_screen: String = "menu"
 
 var login_panel: PanelContainer
 var name_input: LineEdit
@@ -80,6 +84,16 @@ var hud_timer_label: Label
 var toast_label: Label
 var toast_timer: float = 0.0
 
+var settings_gear_btn: Button
+var settings_panel: PanelContainer
+var settings_name_input: LineEdit
+var settings_sens_slider: HSlider
+var settings_sens_label: Label
+var settings_mute_btn: Button
+var settings_stats_label: Label
+var help_panel: PanelContainer
+var about_panel: PanelContainer
+
 var pause_panel: PanelContainer
 var finish_panel: PanelContainer
 var finish_title_label: Label
@@ -107,6 +121,10 @@ func get_selected_bag_id() -> String:
 	return selected_bag_id
 
 
+func get_mouse_sensitivity() -> float:
+	return mouse_sens
+
+
 func get_selected_level() -> int:
 	return selected_level
 
@@ -118,8 +136,11 @@ func unlock_next_level(completed_level: int) -> void:
 
 
 func set_mute_label(is_muted: bool) -> void:
+	var txt: String = "Sound: OFF" if is_muted else "Sound: ON"
 	if mute_btn:
-		mute_btn.text = "Sound: OFF" if is_muted else "Sound: ON"
+		mute_btn.text = txt
+	if settings_mute_btn:
+		settings_mute_btn.text = txt
 
 
 func _process(delta: float) -> void:
@@ -140,6 +161,7 @@ func _load_profile() -> void:
 		best_time = float(cfg.get_value("player", "best_time", 0.0))
 		selected_flag_id = str(cfg.get_value("player", "flag_id", "nepal"))
 		selected_bag_id = str(cfg.get_value("player", "bag_id", "nepal"))
+		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
 		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 5)
 
 
@@ -149,6 +171,7 @@ func _save_profile() -> void:
 	cfg.set_value("player", "best_time", best_time)
 	cfg.set_value("player", "flag_id", selected_flag_id)
 	cfg.set_value("player", "bag_id", selected_bag_id)
+	cfg.set_value("player", "mouse_sens", mouse_sens)
 	cfg.set_value("player", "unlocked_level", unlocked_level)
 	cfg.save(SAVE_PATH)
 
@@ -365,10 +388,37 @@ func _build_ui() -> void:
 	switch_btn.pressed.connect(func(): ui_clicked.emit(); show_login())
 	bottom_row.add_child(switch_btn)
 
+	# Menu Bar row: Tutorial • Help • About Us
+	var nav_row := HBoxContainer.new()
+	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav_row.add_theme_constant_override("separation", 8)
+	menu_vbox.add_child(nav_row)
+
+	var tut_btn := Button.new()
+	tut_btn.text = "Tutorial"
+	tut_btn.custom_minimum_size = Vector2(105, 34)
+	_style_button(tut_btn, false)
+	tut_btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(0))
+	nav_row.add_child(tut_btn)
+
+	var help_btn := Button.new()
+	help_btn.text = "Help"
+	help_btn.custom_minimum_size = Vector2(105, 34)
+	_style_button(help_btn, false)
+	help_btn.pressed.connect(func(): ui_clicked.emit(); show_help())
+	nav_row.add_child(help_btn)
+
+	var about_btn := Button.new()
+	about_btn.text = "About Us"
+	about_btn.custom_minimum_size = Vector2(105, 34)
+	_style_button(about_btn, false)
+	about_btn.pressed.connect(func(): ui_clicked.emit(); show_about())
+	nav_row.add_child(about_btn)
+
 	var controls_hint := Label.new()
-	controls_hint.text = "WASD: Move  •  Space: Jump  •  Mouse: Look  •  Esc: Pause"
+	controls_hint.text = "WASD / Arrows: Move  •  Space: Jump  •  Shift+W/↑: Stairs  •  Esc: Pause"
 	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls_hint.add_theme_font_size_override("font_size", 12)
+	controls_hint.add_theme_font_size_override("font_size", 11)
 	controls_hint.modulate = Color(0.75, 0.80, 0.88)
 	menu_vbox.add_child(controls_hint)
 
@@ -661,6 +711,156 @@ func _build_ui() -> void:
 	_refresh_bag_ui()
 	_refresh_level_ui()
 
+	# --- TOP-RIGHT CORNER SETTINGS GEAR ICON ---
+	settings_gear_btn = Button.new()
+	settings_gear_btn.text = "⚙"
+	settings_gear_btn.tooltip_text = "Settings & Profile"
+	settings_gear_btn.custom_minimum_size = Vector2(46, 46)
+	settings_gear_btn.anchor_left = 1.0
+	settings_gear_btn.anchor_right = 1.0
+	settings_gear_btn.anchor_top = 0.0
+	settings_gear_btn.anchor_bottom = 0.0
+	settings_gear_btn.offset_left = -62
+	settings_gear_btn.offset_right = -16
+	settings_gear_btn.offset_top = 16
+	settings_gear_btn.offset_bottom = 62
+	settings_gear_btn.add_theme_font_size_override("font_size", 22)
+	_style_button(settings_gear_btn, false)
+	settings_gear_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
+	add_child(settings_gear_btn)
+
+	# --- SETTINGS & PROFILE PANEL ---
+	settings_panel = _make_centered_panel(440)
+	var set_vbox := VBoxContainer.new()
+	set_vbox.add_theme_constant_override("separation", 10)
+	settings_panel.add_child(set_vbox)
+
+	var set_title := Label.new()
+	set_title.text = "SETTINGS & PROFILE"
+	set_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	set_title.add_theme_font_size_override("font_size", 26)
+	set_title.modulate = YELLOW_ACCENT
+	set_vbox.add_child(set_title)
+
+	var prof_lbl := Label.new()
+	prof_lbl.text = "Climber Profile Name:"
+	prof_lbl.modulate = Color(0.84, 0.90, 0.98)
+	set_vbox.add_child(prof_lbl)
+
+	settings_name_input = LineEdit.new()
+	settings_name_input.placeholder_text = "Enter new profile name..."
+	settings_name_input.max_length = 18
+	settings_name_input.custom_minimum_size = Vector2(0, 38)
+	set_vbox.add_child(settings_name_input)
+
+	var save_prof_btn := Button.new()
+	save_prof_btn.text = "Save Profile"
+	save_prof_btn.custom_minimum_size = Vector2(0, 38)
+	_style_button(save_prof_btn, true)
+	save_prof_btn.pressed.connect(func(): ui_clicked.emit(); _on_save_settings_profile())
+	set_vbox.add_child(save_prof_btn)
+
+	settings_stats_label = Label.new()
+	settings_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_stats_label.modulate = Color(0.75, 0.90, 1.0)
+	set_vbox.add_child(settings_stats_label)
+
+	settings_sens_label = Label.new()
+	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
+	set_vbox.add_child(settings_sens_label)
+
+	settings_sens_slider = HSlider.new()
+	settings_sens_slider.min_value = 0.001
+	settings_sens_slider.max_value = 0.008
+	settings_sens_slider.step = 0.0005
+	settings_sens_slider.value = mouse_sens
+	settings_sens_slider.value_changed.connect(_on_sens_slider_changed)
+	set_vbox.add_child(settings_sens_slider)
+
+	settings_mute_btn = Button.new()
+	settings_mute_btn.text = "Sound: ON"
+	settings_mute_btn.custom_minimum_size = Vector2(0, 38)
+	_style_button(settings_mute_btn, false)
+	settings_mute_btn.pressed.connect(func(): mute_toggled.emit())
+	set_vbox.add_child(settings_mute_btn)
+
+	var set_close := Button.new()
+	set_close.text = "Back"
+	set_close.custom_minimum_size = Vector2(0, 38)
+	_style_button(set_close, false)
+	set_close.pressed.connect(func(): ui_clicked.emit(); _close_overlay())
+	set_vbox.add_child(set_close)
+
+	# --- HELP / CONTROLS PANEL ---
+	help_panel = _make_centered_panel(470)
+	var help_vbox := VBoxContainer.new()
+	help_vbox.add_theme_constant_override("separation", 10)
+	help_panel.add_child(help_vbox)
+
+	var help_title := Label.new()
+	help_title.text = "HELP & CONTROLS"
+	help_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help_title.add_theme_font_size_override("font_size", 26)
+	help_title.modulate = YELLOW_ACCENT
+	help_vbox.add_child(help_title)
+
+	var help_body := Label.new()
+	help_body.text = (
+		"•  W / ↑ (Up Arrow)  —  Move Forward\n" +
+		"•  S / ↓ (Down Arrow)  —  Move Backward\n" +
+		"•  A / ← (Left Arrow)  —  Move Left\n" +
+		"•  D / → (Right Arrow)  —  Move Right\n" +
+		"•  SPACE  —  Jump over gaps & obstacles\n" +
+		"•  SHIFT + W / ↑  —  Sprint & Climb Stone Stairs (Sidi)\n" +
+		"•  MOUSE  —  Look around (Click screen to capture)\n" +
+		"•  ESC  —  Pause game & free mouse cursor\n" +
+		"•  BASE CAMP STORE  —  Choose Asian Flags & 360° Bags\n" +
+		"•  ⚙ (Top-Right)  —  Profile, Sound & Mouse Sensitivity"
+	)
+	help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_body.modulate = Color(0.90, 0.94, 0.99)
+	help_vbox.add_child(help_body)
+
+	var help_back := Button.new()
+	help_back.text = "Back to Menu"
+	help_back.custom_minimum_size = Vector2(0, 40)
+	_style_button(help_back, true)
+	help_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
+	help_vbox.add_child(help_back)
+
+	# --- ABOUT US PANEL ---
+	about_panel = _make_centered_panel(450)
+	var about_vbox := VBoxContainer.new()
+	about_vbox.add_theme_constant_override("separation", 10)
+	about_panel.add_child(about_vbox)
+
+	var about_title := Label.new()
+	about_title.text = "ABOUT US"
+	about_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	about_title.add_theme_font_size_override("font_size", 26)
+	about_title.modulate = YELLOW_ACCENT
+	about_vbox.add_child(about_title)
+
+	var about_body := Label.new()
+	about_body.text = (
+		"MOUNTAIN CLIMBER\n" +
+		"Created by: jay-sambhu\n\n" +
+		"A lightweight 3D Himalayan climbing adventure inspired by Nepal's iconic Annapurna Trail — from Pokhara through Nayapul, Ulleri, Ghorepani, and Tadapani to Poon Hill Summit.\n\n" +
+		"Built with Godot 4 (GL Compatibility) & GDScript so it runs smoothly on web browsers and laptops.\n\n" +
+		"All sound effects and flags are generated procedurally with original, copyright-free code."
+	)
+	about_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	about_body.modulate = Color(0.88, 0.93, 0.99)
+	about_vbox.add_child(about_body)
+
+	var about_back := Button.new()
+	about_back.text = "Back to Menu"
+	about_back.custom_minimum_size = Vector2(0, 40)
+	_style_button(about_back, true)
+	about_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
+	about_vbox.add_child(about_back)
+
 
 func _build_3d_bag_preview(vp: SubViewport) -> void:
 	var cam := Camera3D.new()
@@ -880,6 +1080,69 @@ func _hide_all() -> void:
 	hud_root.visible = false
 	pause_panel.visible = false
 	finish_panel.visible = false
+	if settings_panel:
+		settings_panel.visible = false
+	if help_panel:
+		help_panel.visible = false
+	if about_panel:
+		about_panel.visible = false
+
+
+func show_settings() -> void:
+	if hud_root.visible:
+		_previous_screen = "hud"
+	elif pause_panel.visible:
+		_previous_screen = "pause"
+	else:
+		_previous_screen = "menu"
+	_hide_all()
+	settings_name_input.text = player_name
+	settings_sens_slider.value = mouse_sens
+	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
+	var flag_lib = load("res://scripts/flag_library.gd")
+	settings_stats_label.text = "Unlocked: Level %d/5  •  Flag: %s  •  Bag: %s" % [
+		unlocked_level,
+		flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"),
+		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
+	]
+	settings_panel.visible = true
+
+
+func _close_overlay() -> void:
+	if _previous_screen == "hud":
+		show_hud(selected_level)
+	elif _previous_screen == "pause":
+		show_pause()
+	else:
+		show_menu()
+
+
+func _on_save_settings_profile() -> void:
+	var typed: String = settings_name_input.text.strip_edges()
+	if typed.is_empty():
+		typed = "Climber"
+	player_name = typed
+	_save_profile()
+	login_changed.emit(player_name)
+	show_toast("Profile saved: %s" % player_name, YELLOW_ACCENT, 1.8)
+	_close_overlay()
+
+
+func _on_sens_slider_changed(val: float) -> void:
+	mouse_sens = val
+	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
+	_save_profile()
+	sensitivity_changed.emit(mouse_sens)
+
+
+func show_help() -> void:
+	_hide_all()
+	help_panel.visible = true
+
+
+func show_about() -> void:
+	_hide_all()
+	about_panel.visible = true
 
 
 func show_login() -> void:
@@ -920,7 +1183,7 @@ func show_store(tab_name: String = "flags") -> void:
 func show_hud(level_num: int) -> void:
 	_hide_all()
 	hud_name_label.text = player_name
-	hud_level_label.text = "Level %d / 5" % level_num
+	hud_level_label.text = "Tutorial Trail" if level_num == 0 else ("Level %d / 5" % level_num)
 	hud_root.visible = true
 
 
@@ -931,7 +1194,16 @@ func show_pause() -> void:
 
 func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 	_hide_all()
+	if level_num == 0:
+		finish_title_label.text = "TUTORIAL COMPLETE!"
+		finish_sub_label.text = "You mastered all controls! Ready for Level 1!"
+		finish_next_btn.text = "Start Level 1"
+		finish_next_btn.visible = true
+		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
+		finish_panel.visible = true
+		return
 	unlock_next_level(level_num)
+	finish_next_btn.text = "Next Level"
 	if level_num >= 5:
 		finish_title_label.text = "CONGRATULATIONS!"
 		finish_sub_label.text = "You conquered Poon Hill Summit!"

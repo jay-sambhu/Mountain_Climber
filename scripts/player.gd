@@ -5,6 +5,7 @@ signal jumped
 signal stepped
 
 @export var move_speed: float = 7.0
+@export var sprint_speed: float = 9.6
 @export var jump_velocity: float = 8.2
 @export var gravity: float = 20.0
 @export var mouse_sensitivity: float = 0.003
@@ -31,10 +32,47 @@ var dynamic_fall_y: float = -12.0
 
 
 func _ready() -> void:
+	floor_max_angle = deg_to_rad(54.0)
+	floor_snap_length = 0.35
+	_ensure_extra_controls()
 	spawn_position = global_position
 	dynamic_fall_y = spawn_position.y + fall_y
 	spring_arm.rotation.x = pitch
 	_setup_bag_patch()
+
+
+func _ensure_extra_controls() -> void:
+	# Ensure Arrow keys & Shift work alongside WASD
+	var bindings: Dictionary = {
+		"move_forward": KEY_UP,
+		"move_backward": KEY_DOWN,
+		"move_left": KEY_LEFT,
+		"move_right": KEY_RIGHT,
+	}
+	for action_name in bindings.keys():
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		var key_code: Key = bindings[action_name]
+		var already: bool = false
+		for ev in InputMap.action_get_events(action_name):
+			if ev is InputEventKey and (ev.keycode == key_code or ev.physical_keycode == key_code):
+				already = true
+				break
+		if not already:
+			var kev := InputEventKey.new()
+			kev.keycode = key_code
+			kev.physical_keycode = key_code
+			InputMap.action_add_event(action_name, kev)
+	if not InputMap.has_action("sprint"):
+		InputMap.add_action("sprint")
+		var sk := InputEventKey.new()
+		sk.keycode = KEY_SHIFT
+		sk.physical_keycode = KEY_SHIFT
+		InputMap.action_add_event("sprint", sk)
+
+
+func set_mouse_sensitivity(val: float) -> void:
+	mouse_sensitivity = clamp(val, 0.001, 0.008)
 
 
 func _setup_bag_patch() -> void:
@@ -180,14 +218,20 @@ func _physics_process(delta: float) -> void:
 	direction.y = 0.0
 	direction = direction.normalized()
 
+	var is_sprinting: bool = Input.is_action_pressed("sprint") or Input.is_key_pressed(KEY_SHIFT)
+	var current_speed: float = sprint_speed if is_sprinting else move_speed
+
 	if direction != Vector3.ZERO:
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
+		velocity.x = direction.x * current_speed
+		velocity.z = direction.z * current_speed
+		# Smooth stair-climb assist when holding Shift + W/Up into stone steps (sidi)
+		if is_sprinting and is_on_floor() and is_on_wall():
+			velocity.y = max(velocity.y, 4.4)
 		var target_yaw: float = atan2(-direction.x, -direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, target_yaw, min(1.0, 12.0 * delta))
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, move_speed)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed)
+		velocity.x = move_toward(velocity.x, 0.0, current_speed)
+		velocity.z = move_toward(velocity.z, 0.0, current_speed)
 
 	move_and_slide()
 

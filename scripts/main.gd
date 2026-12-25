@@ -36,8 +36,10 @@ func _ready() -> void:
 	ui.menu_pressed.connect(_return_to_menu)
 	ui.flag_selected.connect(_on_flag_selected)
 	ui.bag_selected.connect(_on_bag_selected)
+	ui.sensitivity_changed.connect(_on_sensitivity_changed)
 	ui.ui_clicked.connect(sound.play_click)
 	ui.mute_toggled.connect(_on_mute_toggled)
+	player.set_mouse_sensitivity(ui.get_mouse_sensitivity())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -64,7 +66,7 @@ func _process(delta: float) -> void:
 
 
 func _start_level(level_num: int) -> void:
-	current_level = clampi(level_num, 1, 5)
+	current_level = clampi(level_num, 0, 5)
 	run_time = 0.0
 	confetti_pops_left = 0
 	hill.build_level(current_level)
@@ -116,6 +118,10 @@ func _on_flag_selected(flag_id: String) -> void:
 
 func _on_bag_selected(bag_id: String) -> void:
 	player.set_bag_skin(bag_id)
+
+
+func _on_sensitivity_changed(val: float) -> void:
+	player.set_mouse_sensitivity(val)
 
 
 func _on_mute_toggled() -> void:
