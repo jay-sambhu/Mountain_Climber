@@ -17,6 +17,7 @@ var confetti_pops_left: int = 0
 
 func _ready() -> void:
 	hill.set_selected_flag(ui.get_selected_flag_id())
+	player.set_bag_skin(ui.get_selected_bag_id())
 	current_camp_name = hill.get_start_camp_name()
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
@@ -34,6 +35,7 @@ func _ready() -> void:
 	ui.restart_pressed.connect(func(): _start_level(current_level))
 	ui.menu_pressed.connect(_return_to_menu)
 	ui.flag_selected.connect(_on_flag_selected)
+	ui.bag_selected.connect(_on_bag_selected)
 	ui.ui_clicked.connect(sound.play_click)
 	ui.mute_toggled.connect(_on_mute_toggled)
 
@@ -110,6 +112,10 @@ func _return_to_menu() -> void:
 
 func _on_flag_selected(flag_id: String) -> void:
 	hill.set_selected_flag(flag_id)
+
+
+func _on_bag_selected(bag_id: String) -> void:
+	player.set_bag_skin(bag_id)
 
 
 func _on_mute_toggled() -> void:

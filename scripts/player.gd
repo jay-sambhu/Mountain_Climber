@@ -17,7 +17,9 @@ signal stepped
 @onready var right_arm: Node3D = $Model/RightArmPivot
 @onready var left_leg: Node3D = $Model/LeftLegPivot
 @onready var right_leg: Node3D = $Model/RightLegPivot
+@onready var backpack: MeshInstance3D = $Model/Backpack
 
+var bag_patch: MeshInstance3D
 var spawn_position: Vector3
 var pitch: float = -0.28
 var walk_time: float = 0.0
@@ -32,6 +34,47 @@ func _ready() -> void:
 	spawn_position = global_position
 	dynamic_fall_y = spawn_position.y + fall_y
 	spring_arm.rotation.x = pitch
+	_setup_bag_patch()
+
+
+func _setup_bag_patch() -> void:
+	if backpack == null:
+		return
+	bag_patch = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.32, 0.24)
+	bag_patch.mesh = quad
+	bag_patch.position = Vector3(0.0, 0.02, 0.095)
+	backpack.add_child(bag_patch)
+	set_bag_skin("nepal")
+
+
+func set_bag_skin(bag_id: String) -> void:
+	var flag_lib = load("res://scripts/flag_library.gd")
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = flag_lib.get_flag_texture(bag_id)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.5
+	mat.roughness = 0.65
+	if bag_patch != null:
+		bag_patch.material_override = mat
+	# Tint backpack body with matching subtle country accent
+	var pack_tints: Dictionary = {
+		"nepal": Color(0.55, 0.14, 0.20),
+		"india": Color(0.82, 0.48, 0.18),
+		"japan": Color(0.86, 0.86, 0.88),
+		"south_korea": Color(0.18, 0.30, 0.52),
+		"china": Color(0.72, 0.16, 0.16),
+		"thailand": Color(0.18, 0.20, 0.45),
+		"bhutan": Color(0.85, 0.48, 0.12),
+		"indonesia": Color(0.74, 0.18, 0.20),
+	}
+	if backpack != null:
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = pack_tints.get(bag_id, Color(0.24, 0.45, 0.65))
+		bmat.roughness = 0.82
+		backpack.material_override = bmat
 
 
 func set_controls_enabled(enabled: bool) -> void:

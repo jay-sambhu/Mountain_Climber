@@ -488,50 +488,76 @@ func _build_stone_stairs(seg_root: Node3D, dir_vec: Vector3, seg_len: float, slo
 
 
 func _build_khola_bridge(seg_root: Node3D, yaw: float, river_name: String) -> void:
-	var water := _make_mesh_box(Vector3(0.0, -1.65, 0.0), Vector3(44.0, 0.25, 7.6), Vector3(0.0, yaw, 0.0), mat_water)
+	# Wide mountain river (khola) stretching far into the misty valley (140m wide!)
+	var river_width: float = 140.0
+	var water := _make_mesh_box(Vector3(0.0, -1.65, 0.0), Vector3(river_width, 0.25, 8.8), Vector3(0.0, yaw, 0.0), mat_water)
 	seg_root.add_child(water)
 
-	var riverbed := _make_mesh_box(Vector3(0.0, -2.1, 0.0), Vector3(44.0, 0.5, 8.2), Vector3(0.0, yaw, 0.0), mat_rock_dark)
+	var riverbed := _make_mesh_box(Vector3(0.0, -2.1, 0.0), Vector3(river_width, 0.5, 9.8), Vector3(0.0, yaw, 0.0), mat_rock_dark)
 	seg_root.add_child(riverbed)
 
-	for f in [-1.8, 0.4, 2.0]:
-		var foam := _make_mesh_box(Vector3(0.0, -1.48, f), Vector3(3.4, 0.05, 0.32), Vector3(0.0, yaw, 0.0), mat_foam)
+	# Low grassy/rocky canyon banks lining both sides of the river far into the distance
+	for side in [-1.0, 1.0]:
+		var bank_wall := _make_mesh_box(Vector3(0.0, -1.45, side * 5.2), Vector3(river_width, 1.2, 2.4), Vector3(0.0, yaw, 0.0), mat_rock)
+		seg_root.add_child(bank_wall)
+
+	# Animated shimmering white foam streaks across the khola
+	for f in [-2.6, -0.8, 1.0, 2.6]:
+		var foam := _make_mesh_box(Vector3(0.0, -1.48, f), Vector3(5.2, 0.05, 0.34), Vector3(0.0, yaw, 0.0), mat_foam)
 		seg_root.add_child(foam)
 		water_ribbons.append(foam)
 
-	for side in [-1.0, 1.0]:
-		var bank := _make_rock_cluster(1.05, mat_rock, mat_rock_dark)
-		bank.position = Vector3(side * 4.5, -1.1, 1.2)
-		seg_root.add_child(bank)
+	# Scenic boulder clusters fading out along both sides of the river
+	for bx in [-28.0, -16.0, -6.5, 6.5, 16.0, 28.0]:
+		for sz in [-4.5, 4.5]:
+			var bank_rock := _make_rock_cluster(1.0 + abs(bx) * 0.015, mat_rock, mat_rock_dark)
+			bank_rock.position = Vector3(bx, -0.95, sz)
+			bank_rock.rotation.y = bx * 0.4 + sz
+			seg_root.add_child(bank_rock)
 
+	# Solid stone abutments connecting the bridge cleanly to the trail on both ends
+	for end_z in [-3.9, 3.9]:
+		var abutment := _make_box_body(Vector3(0.0, -0.95, end_z), Vector3(6.6, 1.8, 1.4), Vector3(0.0, yaw, 0.0), mat_rock_dark)
+		seg_root.add_child(abutment)
+
+	# Smooth, flush collision deck across the full bridge
 	var deck_col := StaticBody3D.new()
 	deck_col.rotation.y = yaw
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(4.6, 0.36, 7.2)
+	box.size = Vector3(5.4, 0.42, 8.6)
 	col.shape = box
-	col.position = Vector3(0.0, -0.18, 0.0)
+	col.position = Vector3(0.0, -0.21, 0.0)
 	deck_col.add_child(col)
 	seg_root.add_child(deck_col)
 
-	for p in range(9):
-		var pz: float = -2.8 + float(p) * 0.7
-		var plank := _make_mesh_box(Vector3(0.0, -0.12, pz), Vector3(4.5, 0.22, 0.56), Vector3(0.0, yaw, 0.0), mat_plank)
+	# Two thick under-deck wooden support beams
+	for side in [-1.0, 1.0]:
+		var beam := _make_mesh_box(Vector3(side * 1.9, -0.38, 0.0), Vector3(0.36, 0.34, 8.4), Vector3(0.0, yaw, 0.0), mat_trunk)
+		seg_root.add_child(beam)
+
+	# Clean evenly-spaced wooden bridge planks
+	for p in range(11):
+		var pz: float = -3.5 + float(p) * 0.7
+		var plank := _make_mesh_box(Vector3(0.0, -0.10, pz), Vector3(5.3, 0.20, 0.58), Vector3(0.0, yaw, 0.0), mat_plank)
 		seg_root.add_child(plank)
 
+	# Sturdy double-tier wooden handrails & posts on both sides
 	for side in [-1.0, 1.0]:
-		var rail := _make_mesh_box(Vector3(side * 2.18, 0.95, 0.0), Vector3(0.14, 0.14, 7.0), Vector3(0.0, yaw, 0.0), mat_trunk)
-		seg_root.add_child(rail)
-		for pz in [-2.6, 0.0, 2.6]:
-			var post := _make_mesh_box(Vector3(side * 2.18, 0.48, pz), Vector3(0.18, 1.15, 0.18), Vector3(0.0, yaw, 0.0), mat_trunk)
+		var top_rail := _make_mesh_box(Vector3(side * 2.55, 1.08, 0.0), Vector3(0.15, 0.14, 8.2), Vector3(0.0, yaw, 0.0), mat_trunk)
+		var mid_rail := _make_mesh_box(Vector3(side * 2.55, 0.60, 0.0), Vector3(0.12, 0.10, 8.2), Vector3(0.0, yaw, 0.0), mat_plank)
+		seg_root.add_child(top_rail)
+		seg_root.add_child(mid_rail)
+		for pz in [-3.4, -1.15, 1.15, 3.4]:
+			var post := _make_mesh_box(Vector3(side * 2.55, 0.52, pz), Vector3(0.20, 1.32, 0.20), Vector3(0.0, yaw, 0.0), mat_trunk)
 			seg_root.add_child(post)
 
 	var label := Label3D.new()
 	label.text = river_name
-	label.font_size = 44
-	label.position = Vector3(0.0, 2.35, 0.0)
+	label.font_size = 46
+	label.position = Vector3(0.0, 2.55, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color(0.65, 0.90, 1.0)
+	label.modulate = Color(0.65, 0.92, 1.0)
 	seg_root.add_child(label)
 
 
