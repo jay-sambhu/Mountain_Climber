@@ -20,6 +20,8 @@ var spawn_position: Vector3
 var pitch: float = -0.28
 var walk_time: float = 0.0
 var controls_enabled: bool = false
+var celebrating: bool = false
+var celebrate_time: float = 0.0
 var dynamic_fall_y: float = -12.0
 
 
@@ -45,7 +47,28 @@ func set_checkpoint(pos: Vector3) -> void:
 	dynamic_fall_y = spawn_position.y + fall_y
 
 
+func set_celebrating(enabled: bool) -> void:
+	celebrating = enabled
+	celebrate_time = 0.0
+	if enabled:
+		controls_enabled = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		velocity = Vector3.ZERO
+	else:
+		model.position.y = 0.0
+
+
+func get_camera_forward() -> Vector3:
+	var fwd: Vector3 = -camera_pivot.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		return Vector3(0.0, 0.0, -1.0)
+	return fwd.normalized()
+
+
 func reset_to_start(start_pos: Vector3) -> void:
+	celebrating = false
+	celebrate_time = 0.0
 	spawn_position = start_pos
 	dynamic_fall_y = spawn_position.y + fall_y
 	velocity = Vector3.ZERO
@@ -54,6 +77,7 @@ func reset_to_start(start_pos: Vector3) -> void:
 	pitch = -0.28
 	spring_arm.rotation.x = pitch
 	model.rotation = Vector3.ZERO
+	model.position.y = 0.0
 	walk_time = 0.0
 
 
@@ -70,6 +94,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if celebrating:
+		celebrate_time += delta
+		# Smooth cinematic 360° camera orbit around the victorious climber
+		camera_pivot.rotate_y(delta * 0.52)
+		pitch = lerp(pitch, deg_to_rad(-18.0), 3.0 * delta)
+		spring_arm.rotation.x = pitch
+		# Happy celebration pose: arms raised & gentle bounce
+		var wave: float = sin(celebrate_time * 5.0) * 0.28
+		left_arm.rotation.x = lerp(left_arm.rotation.x, -2.65 + wave, 8.0 * delta)
+		right_arm.rotation.x = lerp(right_arm.rotation.x, -2.65 - wave, 8.0 * delta)
+		left_leg.rotation.x = lerp(left_leg.rotation.x, 0.0, 8.0 * delta)
+		right_leg.rotation.x = lerp(right_leg.rotation.x, 0.0, 8.0 * delta)
+		model.position.y = abs(sin(celebrate_time * 4.2)) * 0.24
+		return
+
 	if not controls_enabled:
 		_animate_character(delta, 0.0)
 		return

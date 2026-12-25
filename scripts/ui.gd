@@ -239,34 +239,53 @@ func _build_ui() -> void:
 	menu_btn.pressed.connect(func(): menu_pressed.emit())
 	pause_vbox.add_child(menu_btn)
 
-	# --- FINISH PANEL ---
-	finish_panel = _make_centered_panel(380)
+	# --- FINISH PANEL (top-center so the orbiting celebration camera stays clear!) ---
+	finish_panel = PanelContainer.new()
+	finish_panel.custom_minimum_size = Vector2(390, 0)
+	finish_panel.anchor_left = 0.5
+	finish_panel.anchor_right = 0.5
+	finish_panel.anchor_top = 0.04
+	finish_panel.anchor_bottom = 0.04
+	finish_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	finish_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.11, 0.16, 0.80)))
+	add_child(finish_panel)
 	var fin_vbox := VBoxContainer.new()
-	fin_vbox.add_theme_constant_override("separation", 12)
+	fin_vbox.add_theme_constant_override("separation", 8)
 	finish_panel.add_child(fin_vbox)
 
 	var fin_title := Label.new()
-	fin_title.text = "SUMMIT REACHED!"
+	fin_title.text = "CONGRATULATIONS!"
 	fin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fin_title.add_theme_font_size_override("font_size", 30)
 	fin_title.modulate = Color(1.0, 0.88, 0.25)
 	fin_vbox.add_child(fin_title)
 
+	var fin_sub := Label.new()
+	fin_sub.text = "You conquered the Mountain Summit!"
+	fin_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fin_sub.modulate = Color(0.85, 0.94, 1.0)
+	fin_vbox.add_child(fin_sub)
+
 	finish_stats_label = Label.new()
 	finish_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fin_vbox.add_child(finish_stats_label)
 
+	var fin_btn_row := HBoxContainer.new()
+	fin_btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	fin_btn_row.add_theme_constant_override("separation", 12)
+	fin_vbox.add_child(fin_btn_row)
+
 	var fin_again_btn := Button.new()
 	fin_again_btn.text = "Play Again"
-	fin_again_btn.custom_minimum_size = Vector2(0, 44)
+	fin_again_btn.custom_minimum_size = Vector2(140, 42)
 	fin_again_btn.pressed.connect(func(): restart_pressed.emit())
-	fin_vbox.add_child(fin_again_btn)
+	fin_btn_row.add_child(fin_again_btn)
 
 	var fin_menu_btn := Button.new()
 	fin_menu_btn.text = "Main Menu"
-	fin_menu_btn.custom_minimum_size = Vector2(0, 38)
+	fin_menu_btn.custom_minimum_size = Vector2(140, 42)
 	fin_menu_btn.pressed.connect(func(): menu_pressed.emit())
-	fin_vbox.add_child(fin_menu_btn)
+	fin_btn_row.add_child(fin_menu_btn)
 
 
 func _on_login_pressed() -> void:

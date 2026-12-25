@@ -14,7 +14,7 @@ var current_checkpoint_m: int = 0
 func _ready() -> void:
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
-	hill.update_visibility(player.global_position)
+	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 
 	hill.checkpoint_reached.connect(_on_checkpoint_reached)
 	hill.summit_reached.connect(_on_summit_reached)
@@ -35,8 +35,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	# Keep hill chunks streamed around player position
-	hill.update_visibility(player.global_position)
+	# Camera-aware lazy chunk rendering (ahead OR backward when looking around!)
+	hill.update_visibility(player.global_position, player.get_camera_forward())
 
 	if state == GameState.PLAYING:
 		run_time += delta
@@ -48,8 +48,9 @@ func _start_new_run() -> void:
 	run_time = 0.0
 	current_checkpoint_m = 0
 	hill.reset_progress()
+	player.set_celebrating(false)
 	player.reset_to_start(hill.get_start_position())
-	hill.update_visibility(player.global_position)
+	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 	state = GameState.PLAYING
 	ui.show_hud()
 	player.set_controls_enabled(true)
@@ -73,9 +74,10 @@ func _return_to_menu() -> void:
 	run_time = 0.0
 	current_checkpoint_m = 0
 	hill.reset_progress()
+	player.set_celebrating(false)
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
-	hill.update_visibility(player.global_position)
+	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 	ui.show_menu()
 
 
@@ -97,5 +99,5 @@ func _on_summit_reached() -> void:
 	if state != GameState.PLAYING:
 		return
 	state = GameState.FINISHED
-	player.set_controls_enabled(false)
+	player.set_celebrating(true)
 	ui.show_finish(run_time)

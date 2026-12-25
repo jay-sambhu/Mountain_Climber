@@ -7,13 +7,16 @@ const TOTAL_LENGTH: int = 300
 const SEGMENT_LENGTH: float = 5.0
 const CHECKPOINT_INTERVAL: int = 50
 const PATH_WIDTH: float = 6.5
-const VISIBLE_BEHIND: float = 30.0
-const VISIBLE_AHEAD: float = 82.0
+const VISIBLE_NEAR: float = 20.0
+const VISIBLE_FAR: float = 88.0
+const VISIBLE_SIDE: float = 48.0
 
 var segments: Array[Dictionary] = []
 var activated_checkpoints: Dictionary = {}
 var checkpoint_flags: Dictionary = {}
 var summit_triggered: bool = false
+var _last_vis_dist: float = -999.0
+var _last_vis_look_z: float = -999.0
 
 # Shared lightweight materials with realistic roughness
 var mat_trail: StandardMaterial3D
@@ -490,18 +493,40 @@ func _on_summit_entered(body: Node) -> void:
 	summit_reached.emit()
 
 
-func update_visibility(player_pos: Vector3) -> void:
+func update_visibility(player_pos: Vector3, look_dir: Vector3 = Vector3(0.0, 0.0, -1.0), force: bool = false) -> void:
 	var player_dist: float = max(0.0, -player_pos.z)
+	# Positive look_z means camera faces uphill (-Z), negative means turned back (+Z)
+	var look_z: float = -look_dir.z
+	if (not force) and abs(player_dist - _last_vis_dist) < 1.5 and abs(look_z - _last_vis_look_z) < 0.14:
+		return
+	_last_vis_dist = player_dist
+	_last_vis_look_z = look_z
+
+	# Camera-aware lazy rendering: load far in whichever direction you look!
+	var ahead_range: float
+	var behind_range: float
+	if look_z >= 0.25:
+		ahead_range = VISIBLE_FAR
+		behind_range = VISIBLE_NEAR
+	elif look_z <= -0.25:
+		ahead_range = VISIBLE_NEAR
+		behind_range = VISIBLE_FAR
+	else:
+		ahead_range = VISIBLE_SIDE
+		behind_range = VISIBLE_SIDE
+
 	for entry in segments:
 		var node: Node3D = entry["node"]
 		var d: float = entry["dist"]
-		var in_range: bool = (d >= player_dist - VISIBLE_BEHIND) and (d <= player_dist + VISIBLE_AHEAD)
+		var in_range: bool = (d >= player_dist - behind_range) and (d <= player_dist + ahead_range)
 		node.visible = in_range
 
 
 func reset_progress() -> void:
 	activated_checkpoints.clear()
 	summit_triggered = false
+	_last_vis_dist = -999.0
+	_last_vis_look_z = -999.0
 	for meters in checkpoint_flags.keys():
 		var flag_mesh: MeshInstance3D = checkpoint_flags[meters]
 		var bm := flag_mesh.mesh as BoxMesh
