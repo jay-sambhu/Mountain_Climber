@@ -5,27 +5,37 @@ enum GameState { MENU, PLAYING, PAUSED, FINISHED }
 @onready var hill: Node3D = $HillGenerator
 @onready var player: CharacterBody3D = $Player
 @onready var ui: CanvasLayer = $UI
+@onready var sound: Node = $SoundManager
 
 var state: GameState = GameState.MENU
+var current_level: int = 1
 var run_time: float = 0.0
-var current_checkpoint_m: int = 0
+var current_camp_name: String = "Pokhara"
+var confetti_timer: float = 0.0
+var confetti_pops_left: int = 0
 
 
 func _ready() -> void:
+	hill.set_selected_flag(ui.get_selected_flag_id())
+	current_camp_name = hill.get_start_camp_name()
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
-	hill.set_selected_flag(ui.get_selected_flag_id())
 	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 
 	hill.checkpoint_reached.connect(_on_checkpoint_reached)
 	hill.summit_reached.connect(_on_summit_reached)
 	player.fell_and_respawned.connect(_on_player_respawned)
+	player.jumped.connect(sound.play_jump)
+	player.stepped.connect(sound.play_step)
 
-	ui.play_pressed.connect(_start_new_run)
+	ui.play_level_pressed.connect(_start_level)
+	ui.next_level_pressed.connect(_start_next_level)
 	ui.resume_pressed.connect(_resume_game)
-	ui.restart_pressed.connect(_start_new_run)
+	ui.restart_pressed.connect(func(): _start_level(current_level))
 	ui.menu_pressed.connect(_return_to_menu)
 	ui.flag_selected.connect(_on_flag_selected)
+	ui.ui_clicked.connect(sound.play_click)
+	ui.mute_toggled.connect(_on_mute_toggled)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -41,21 +51,36 @@ func _process(delta: float) -> void:
 
 	if state == GameState.PLAYING:
 		run_time += delta
-		var dist: float = max(0.0, -player.global_position.z)
-		ui.update_hud(dist, current_checkpoint_m, run_time)
+		ui.update_hud(current_camp_name, run_time)
+	elif state == GameState.FINISHED and confetti_pops_left > 0:
+		confetti_timer -= delta
+		if confetti_timer <= 0.0:
+			confetti_pops_left -= 1
+			confetti_timer = 1.6
+			sound.play_confetti_bang()
+			hill.spawn_confetti_burst(player.global_position)
 
 
-func _start_new_run() -> void:
+func _start_level(level_num: int) -> void:
+	current_level = clampi(level_num, 1, 5)
 	run_time = 0.0
-	current_checkpoint_m = 0
-	hill.reset_progress()
+	confetti_pops_left = 0
+	hill.build_level(current_level)
+	current_camp_name = hill.get_start_camp_name()
 	player.set_celebrating(false)
 	player.reset_to_start(hill.get_start_position())
 	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 	state = GameState.PLAYING
-	ui.show_hud()
+	ui.show_hud(current_level)
 	player.set_controls_enabled(true)
-	ui.show_toast("Climb to Poon Hill!", Color(1.0, 0.92, 0.45), 2.6)
+	ui.show_toast("Reach %s!" % hill.get_end_camp_name(), Color(1.0, 0.92, 0.45), 2.5)
+
+
+func _start_next_level() -> void:
+	if current_level < 5:
+		_start_level(current_level + 1)
+	else:
+		_return_to_menu()
 
 
 func _pause_game() -> void:
@@ -66,15 +91,16 @@ func _pause_game() -> void:
 
 func _resume_game() -> void:
 	state = GameState.PLAYING
-	ui.show_hud()
+	ui.show_hud(current_level)
 	player.set_controls_enabled(true)
 
 
 func _return_to_menu() -> void:
 	state = GameState.MENU
 	run_time = 0.0
-	current_checkpoint_m = 0
-	hill.reset_progress()
+	confetti_pops_left = 0
+	hill.build_level(current_level)
+	current_camp_name = hill.get_start_camp_name()
 	player.set_celebrating(false)
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
@@ -86,16 +112,21 @@ func _on_flag_selected(flag_id: String) -> void:
 	hill.set_selected_flag(flag_id)
 
 
-func _on_checkpoint_reached(meters: int, spawn_pos: Vector3) -> void:
-	current_checkpoint_m = meters
+func _on_mute_toggled() -> void:
+	var is_muted: bool = sound.toggle_mute()
+	ui.set_mute_label(is_muted)
+
+
+func _on_checkpoint_reached(camp_name: String, spawn_pos: Vector3) -> void:
+	current_camp_name = camp_name
 	player.set_checkpoint(spawn_pos)
-	var camp_name: String = hill.get_camp_name(meters)
+	sound.play_checkpoint()
 	ui.show_toast("%s Reached!" % camp_name, Color(0.35, 1.0, 0.5), 2.4)
 
 
 func _on_player_respawned() -> void:
-	var camp_name: String = hill.get_camp_name(current_checkpoint_m)
-	ui.show_toast("Respawned at %s" % camp_name, Color(1.0, 0.65, 0.3), 1.6)
+	sound.play_respawn()
+	ui.show_toast("Respawned at %s" % current_camp_name, Color(1.0, 0.65, 0.3), 1.6)
 
 
 func _on_summit_reached() -> void:
@@ -103,4 +134,10 @@ func _on_summit_reached() -> void:
 		return
 	state = GameState.FINISHED
 	player.set_celebrating(true)
-	ui.show_finish(run_time)
+	sound.play_victory()
+	sound.play_confetti_bang()
+	hill.spawn_confetti_burst(player.global_position)
+	# Two extra celebratory popper bursts while the camera orbits!
+	confetti_pops_left = 2
+	confetti_timer = 1.6
+	ui.show_finish(current_level, hill.get_end_camp_name(), run_time)

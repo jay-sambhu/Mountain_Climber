@@ -1,27 +1,30 @@
 extends CanvasLayer
 
-signal play_pressed
+signal play_level_pressed(level_num: int)
+signal next_level_pressed
 signal resume_pressed
 signal restart_pressed
 signal menu_pressed
 signal login_changed(player_name: String)
 signal flag_selected(flag_id: String)
+signal mute_toggled
+signal ui_clicked
 
 const SAVE_PATH: String = "user://player.cfg"
 
-const CAMP_NAMES: Dictionary = {
-	0: "Pokhara",
-	50: "Nayapul",
-	100: "Ulleri",
-	150: "Ghorepani",
-	200: "Tadapani",
-	250: "Deurali",
-	300: "Poon Hill",
-}
+const LEVEL_LABELS: Array[Dictionary] = [
+	{"num": 1, "name": "Level 1: Pokhara → Nayapul", "diff": "Easy"},
+	{"num": 2, "name": "Level 2: Nayapul → Ulleri", "diff": "Easy-Med"},
+	{"num": 3, "name": "Level 3: Ulleri → Ghorepani", "diff": "Medium"},
+	{"num": 4, "name": "Level 4: Ghorepani → Tadapani", "diff": "Hard"},
+	{"num": 5, "name": "Level 5: Tadapani → Poon Hill", "diff": "Master"},
+]
 
 var player_name: String = ""
 var best_time: float = 0.0
 var selected_flag_id: String = "nepal"
+var selected_level: int = 1
+var unlocked_level: int = 1
 
 var login_panel: PanelContainer
 var name_input: LineEdit
@@ -30,12 +33,18 @@ var welcome_label: Label
 var best_label: Label
 var menu_flag_preview: TextureRect
 var menu_flag_label: Label
+var menu_play_btn: Button
+var mute_btn: Button
+
+var level_panel: PanelContainer
+var level_buttons: Dictionary = {}
 
 var store_panel: PanelContainer
 var store_buttons: Dictionary = {}
 
 var hud_root: Control
 var hud_name_label: Label
+var hud_level_label: Label
 var hud_cp_label: Label
 var hud_timer_label: Label
 var toast_label: Label
@@ -43,7 +52,10 @@ var toast_timer: float = 0.0
 
 var pause_panel: PanelContainer
 var finish_panel: PanelContainer
+var finish_title_label: Label
+var finish_sub_label: Label
 var finish_stats_label: Label
+var finish_next_btn: Button
 
 
 func _ready() -> void:
@@ -60,6 +72,21 @@ func get_selected_flag_id() -> String:
 	return selected_flag_id
 
 
+func get_selected_level() -> int:
+	return selected_level
+
+
+func unlock_next_level(completed_level: int) -> void:
+	if completed_level >= unlocked_level and unlocked_level < 5:
+		unlocked_level = completed_level + 1
+		_save_profile()
+
+
+func set_mute_label(is_muted: bool) -> void:
+	if mute_btn:
+		mute_btn.text = "Sound: OFF" if is_muted else "Sound: ON"
+
+
 func _process(delta: float) -> void:
 	if toast_timer > 0.0:
 		toast_timer -= delta
@@ -73,6 +100,7 @@ func _load_profile() -> void:
 		player_name = str(cfg.get_value("player", "name", ""))
 		best_time = float(cfg.get_value("player", "best_time", 0.0))
 		selected_flag_id = str(cfg.get_value("player", "flag_id", "nepal"))
+		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 5)
 
 
 func _save_profile() -> void:
@@ -80,6 +108,7 @@ func _save_profile() -> void:
 	cfg.set_value("player", "name", player_name)
 	cfg.set_value("player", "best_time", best_time)
 	cfg.set_value("player", "flag_id", selected_flag_id)
+	cfg.set_value("player", "unlocked_level", unlocked_level)
 	cfg.save(SAVE_PATH)
 
 
@@ -127,7 +156,7 @@ func _build_ui() -> void:
 	login_vbox.add_child(login_title)
 
 	var login_sub := Label.new()
-	login_sub.text = "Annapurna Trail • Pokhara → Poon Hill"
+	login_sub.text = "Annapurna Trail • 5 Stages"
 	login_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	login_sub.modulate = Color(0.8, 0.88, 0.96)
 	login_vbox.add_child(login_sub)
@@ -140,13 +169,13 @@ func _build_ui() -> void:
 	var login_btn := Button.new()
 	login_btn.text = "Login / Continue"
 	login_btn.custom_minimum_size = Vector2(0, 42)
-	login_btn.pressed.connect(_on_login_pressed)
+	login_btn.pressed.connect(func(): ui_clicked.emit(); _on_login_pressed())
 	login_vbox.add_child(login_btn)
 
 	var guest_btn := Button.new()
 	guest_btn.text = "Play as Guest"
 	guest_btn.custom_minimum_size = Vector2(0, 38)
-	guest_btn.pressed.connect(_on_guest_pressed)
+	guest_btn.pressed.connect(func(): ui_clicked.emit(); _on_guest_pressed())
 	login_vbox.add_child(guest_btn)
 
 	# --- START MENU PANEL ---
@@ -192,23 +221,40 @@ func _build_ui() -> void:
 	best_label.modulate = Color(0.75, 0.9, 1.0)
 	menu_vbox.add_child(best_label)
 
-	var play_btn := Button.new()
-	play_btn.text = "PLAY"
-	play_btn.custom_minimum_size = Vector2(0, 46)
-	play_btn.pressed.connect(func(): play_pressed.emit())
-	menu_vbox.add_child(play_btn)
+	menu_play_btn = Button.new()
+	menu_play_btn.text = "PLAY LEVEL %d" % selected_level
+	menu_play_btn.custom_minimum_size = Vector2(0, 46)
+	menu_play_btn.pressed.connect(func(): ui_clicked.emit(); play_level_pressed.emit(selected_level))
+	menu_vbox.add_child(menu_play_btn)
+
+	var levels_btn := Button.new()
+	levels_btn.text = "Select Level (1–5)"
+	levels_btn.custom_minimum_size = Vector2(0, 40)
+	levels_btn.pressed.connect(func(): ui_clicked.emit(); show_levels())
+	menu_vbox.add_child(levels_btn)
 
 	var store_btn := Button.new()
 	store_btn.text = "Base Camp Store (Flags)"
 	store_btn.custom_minimum_size = Vector2(0, 40)
-	store_btn.pressed.connect(show_store)
+	store_btn.pressed.connect(func(): ui_clicked.emit(); show_store())
 	menu_vbox.add_child(store_btn)
 
+	var bottom_row := HBoxContainer.new()
+	bottom_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom_row.add_theme_constant_override("separation", 10)
+	menu_vbox.add_child(bottom_row)
+
+	mute_btn = Button.new()
+	mute_btn.text = "Sound: ON"
+	mute_btn.custom_minimum_size = Vector2(140, 34)
+	mute_btn.pressed.connect(func(): mute_toggled.emit())
+	bottom_row.add_child(mute_btn)
+
 	var switch_btn := Button.new()
-	switch_btn.text = "Switch User / Logout"
-	switch_btn.custom_minimum_size = Vector2(0, 34)
-	switch_btn.pressed.connect(show_login)
-	menu_vbox.add_child(switch_btn)
+	switch_btn.text = "Switch User"
+	switch_btn.custom_minimum_size = Vector2(140, 34)
+	switch_btn.pressed.connect(func(): ui_clicked.emit(); show_login())
+	bottom_row.add_child(switch_btn)
 
 	var controls_hint := Label.new()
 	controls_hint.text = "WASD: Move  •  Space: Jump  •  Mouse: Look  •  Esc: Pause"
@@ -216,6 +262,33 @@ func _build_ui() -> void:
 	controls_hint.add_theme_font_size_override("font_size", 12)
 	controls_hint.modulate = Color(0.78, 0.82, 0.88)
 	menu_vbox.add_child(controls_hint)
+
+	# --- LEVEL SELECT PANEL ---
+	level_panel = _make_centered_panel(460)
+	var lvl_vbox := VBoxContainer.new()
+	lvl_vbox.add_theme_constant_override("separation", 10)
+	level_panel.add_child(lvl_vbox)
+
+	var lvl_title := Label.new()
+	lvl_title.text = "SELECT LEVEL"
+	lvl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lvl_title.add_theme_font_size_override("font_size", 28)
+	lvl_title.modulate = Color(1.0, 0.88, 0.35)
+	lvl_vbox.add_child(lvl_title)
+
+	for info in LEVEL_LABELS:
+		var num: int = int(info["num"])
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0, 44)
+		btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(num))
+		lvl_vbox.add_child(btn)
+		level_buttons[num] = btn
+
+	var lvl_back := Button.new()
+	lvl_back.text = "Back to Menu"
+	lvl_back.custom_minimum_size = Vector2(0, 38)
+	lvl_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
+	lvl_vbox.add_child(lvl_back)
 
 	# --- BASE CAMP STORE (ASIAN COUNTRY FLAGS) ---
 	store_panel = _make_centered_panel(540)
@@ -231,7 +304,7 @@ func _build_ui() -> void:
 	store_vbox.add_child(store_title)
 
 	var store_sub := Label.new()
-	store_sub.text = "Choose your Asian country flag for all Camps & Poon Hill Summit"
+	store_sub.text = "Choose your Asian country flag for all Camps & Summits"
 	store_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	store_sub.modulate = Color(0.82, 0.88, 0.96)
 	store_vbox.add_child(store_sub)
@@ -254,7 +327,7 @@ func _build_ui() -> void:
 
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(110, 32)
-		btn.pressed.connect(func(): _on_flag_picked(fid))
+		btn.pressed.connect(func(): ui_clicked.emit(); _on_flag_picked(fid))
 		card.add_child(btn)
 		store_buttons[fid] = btn
 		grid.add_child(card)
@@ -262,7 +335,7 @@ func _build_ui() -> void:
 	var back_btn := Button.new()
 	back_btn.text = "Back to Menu"
 	back_btn.custom_minimum_size = Vector2(0, 40)
-	back_btn.pressed.connect(show_menu)
+	back_btn.pressed.connect(func(): ui_clicked.emit(); show_menu())
 	store_vbox.add_child(back_btn)
 
 	# --- IN-GAME HUD (no distance readout!) ---
@@ -273,7 +346,7 @@ func _build_ui() -> void:
 
 	var hud_card := PanelContainer.new()
 	hud_card.position = Vector2(16, 16)
-	hud_card.custom_minimum_size = Vector2(230, 0)
+	hud_card.custom_minimum_size = Vector2(240, 0)
 	hud_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.11, 0.16, 0.72)))
 	hud_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(hud_card)
@@ -286,6 +359,10 @@ func _build_ui() -> void:
 	hud_name_label.modulate = Color(0.98, 0.86, 0.45)
 	hud_vbox.add_child(hud_name_label)
 
+	hud_level_label = Label.new()
+	hud_level_label.modulate = Color(0.75, 0.90, 1.0)
+	hud_vbox.add_child(hud_level_label)
+
 	hud_timer_label = Label.new()
 	hud_timer_label.text = "Time: 00:00"
 	hud_timer_label.add_theme_font_size_override("font_size", 18)
@@ -293,7 +370,6 @@ func _build_ui() -> void:
 
 	hud_cp_label = Label.new()
 	hud_cp_label.modulate = Color(0.45, 0.95, 0.58)
-	hud_cp_label.text = "Camp: Pokhara"
 	hud_vbox.add_child(hud_cp_label)
 
 	toast_label = Label.new()
@@ -323,24 +399,24 @@ func _build_ui() -> void:
 	var resume_btn := Button.new()
 	resume_btn.text = "Resume"
 	resume_btn.custom_minimum_size = Vector2(0, 40)
-	resume_btn.pressed.connect(func(): resume_pressed.emit())
+	resume_btn.pressed.connect(func(): ui_clicked.emit(); resume_pressed.emit())
 	pause_vbox.add_child(resume_btn)
 
 	var restart_btn := Button.new()
-	restart_btn.text = "Restart"
+	restart_btn.text = "Restart Level"
 	restart_btn.custom_minimum_size = Vector2(0, 40)
-	restart_btn.pressed.connect(func(): restart_pressed.emit())
+	restart_btn.pressed.connect(func(): ui_clicked.emit(); restart_pressed.emit())
 	pause_vbox.add_child(restart_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Main Menu"
 	menu_btn.custom_minimum_size = Vector2(0, 40)
-	menu_btn.pressed.connect(func(): menu_pressed.emit())
+	menu_btn.pressed.connect(func(): ui_clicked.emit(); menu_pressed.emit())
 	pause_vbox.add_child(menu_btn)
 
-	# --- FINISH PANEL (top-center so the orbiting celebration camera stays clear!) ---
+	# --- FINISH PANEL (top-center so confetti & orbiting celebration camera shine!) ---
 	finish_panel = PanelContainer.new()
-	finish_panel.custom_minimum_size = Vector2(400, 0)
+	finish_panel.custom_minimum_size = Vector2(430, 0)
 	finish_panel.anchor_left = 0.5
 	finish_panel.anchor_right = 0.5
 	finish_panel.anchor_top = 0.04
@@ -352,18 +428,17 @@ func _build_ui() -> void:
 	fin_vbox.add_theme_constant_override("separation", 8)
 	finish_panel.add_child(fin_vbox)
 
-	var fin_title := Label.new()
-	fin_title.text = "CONGRATULATIONS!"
-	fin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fin_title.add_theme_font_size_override("font_size", 30)
-	fin_title.modulate = Color(1.0, 0.88, 0.25)
-	fin_vbox.add_child(fin_title)
+	finish_title_label = Label.new()
+	finish_title_label.text = "CONGRATULATIONS!"
+	finish_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	finish_title_label.add_theme_font_size_override("font_size", 30)
+	finish_title_label.modulate = Color(1.0, 0.88, 0.25)
+	fin_vbox.add_child(finish_title_label)
 
-	var fin_sub := Label.new()
-	fin_sub.text = "You conquered Poon Hill Summit!"
-	fin_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fin_sub.modulate = Color(0.85, 0.94, 1.0)
-	fin_vbox.add_child(fin_sub)
+	finish_sub_label = Label.new()
+	finish_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	finish_sub_label.modulate = Color(0.85, 0.94, 1.0)
+	fin_vbox.add_child(finish_sub_label)
 
 	finish_stats_label = Label.new()
 	finish_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -371,22 +446,43 @@ func _build_ui() -> void:
 
 	var fin_btn_row := HBoxContainer.new()
 	fin_btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	fin_btn_row.add_theme_constant_override("separation", 12)
+	fin_btn_row.add_theme_constant_override("separation", 10)
 	fin_vbox.add_child(fin_btn_row)
 
+	finish_next_btn = Button.new()
+	finish_next_btn.text = "Next Level"
+	finish_next_btn.custom_minimum_size = Vector2(125, 42)
+	finish_next_btn.pressed.connect(func(): ui_clicked.emit(); next_level_pressed.emit())
+	fin_btn_row.add_child(finish_next_btn)
+
 	var fin_again_btn := Button.new()
-	fin_again_btn.text = "Play Again"
-	fin_again_btn.custom_minimum_size = Vector2(140, 42)
-	fin_again_btn.pressed.connect(func(): restart_pressed.emit())
+	fin_again_btn.text = "Replay"
+	fin_again_btn.custom_minimum_size = Vector2(105, 42)
+	fin_again_btn.pressed.connect(func(): ui_clicked.emit(); restart_pressed.emit())
 	fin_btn_row.add_child(fin_again_btn)
 
 	var fin_menu_btn := Button.new()
-	fin_menu_btn.text = "Main Menu"
-	fin_menu_btn.custom_minimum_size = Vector2(140, 42)
-	fin_menu_btn.pressed.connect(func(): menu_pressed.emit())
+	fin_menu_btn.text = "Menu"
+	fin_menu_btn.custom_minimum_size = Vector2(105, 42)
+	fin_menu_btn.pressed.connect(func(): ui_clicked.emit(); menu_pressed.emit())
 	fin_btn_row.add_child(fin_menu_btn)
 
 	_refresh_flag_ui()
+	_refresh_level_ui()
+
+
+func _refresh_level_ui() -> void:
+	for info in LEVEL_LABELS:
+		var num: int = int(info["num"])
+		var btn: Button = level_buttons[num]
+		var unlocked: bool = num <= unlocked_level
+		if unlocked:
+			var mark: String = "► " if num == selected_level else ""
+			btn.text = "%s%s  [%s]" % [mark, info["name"], info["diff"]]
+			btn.disabled = false
+		else:
+			btn.text = "🔒 %s  [%s]" % [info["name"], info["diff"]]
+			btn.disabled = true
 
 
 func _refresh_flag_ui() -> void:
@@ -405,6 +501,12 @@ func _refresh_flag_ui() -> void:
 		else:
 			btn.text = label_name
 			btn.modulate = Color(1, 1, 1)
+
+
+func _on_level_picked(level_num: int) -> void:
+	selected_level = level_num
+	_refresh_level_ui()
+	play_level_pressed.emit(level_num)
 
 
 func _on_flag_picked(flag_id: String) -> void:
@@ -441,6 +543,7 @@ func _format_time(seconds: float) -> String:
 func _hide_all() -> void:
 	login_panel.visible = false
 	menu_panel.visible = false
+	level_panel.visible = false
 	store_panel.visible = false
 	hud_root.visible = false
 	pause_panel.visible = false
@@ -456,6 +559,9 @@ func show_login() -> void:
 func show_menu() -> void:
 	_hide_all()
 	_refresh_flag_ui()
+	_refresh_level_ui()
+	if menu_play_btn:
+		menu_play_btn.text = "PLAY LEVEL %d" % selected_level
 	welcome_label.text = "Climber: %s" % player_name
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
@@ -464,15 +570,22 @@ func show_menu() -> void:
 	menu_panel.visible = true
 
 
+func show_levels() -> void:
+	_hide_all()
+	_refresh_level_ui()
+	level_panel.visible = true
+
+
 func show_store() -> void:
 	_hide_all()
 	_refresh_flag_ui()
 	store_panel.visible = true
 
 
-func show_hud() -> void:
+func show_hud(level_num: int) -> void:
 	_hide_all()
 	hud_name_label.text = player_name
+	hud_level_label.text = "Level %d / 5" % level_num
 	hud_root.visible = true
 
 
@@ -481,24 +594,28 @@ func show_pause() -> void:
 	pause_panel.visible = true
 
 
-func show_finish(run_time: float) -> void:
+func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 	_hide_all()
-	var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
-	if is_new_best:
-		best_time = run_time
-		_save_profile()
-	var extra: String = "  (NEW BEST!)" if is_new_best else ""
-	finish_stats_label.text = "Climber: %s\nTime: %s%s\nBest: %s" % [
-		player_name,
-		_format_time(run_time),
-		extra,
-		_format_time(best_time)
-	]
+	unlock_next_level(level_num)
+	if level_num >= 5:
+		finish_title_label.text = "CONGRATULATIONS!"
+		finish_sub_label.text = "You conquered Poon Hill Summit!"
+		finish_next_btn.visible = false
+		var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
+		if is_new_best:
+			best_time = run_time
+			_save_profile()
+		var extra: String = "  (NEW BEST!)" if is_new_best else ""
+		finish_stats_label.text = "Climber: %s\nTime: %s%s\nBest: %s" % [player_name, _format_time(run_time), extra, _format_time(best_time)]
+	else:
+		finish_title_label.text = "LEVEL %d COMPLETE!" % level_num
+		finish_sub_label.text = "Reached %s! Next stage unlocked!" % end_name
+		finish_next_btn.visible = true
+		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 	finish_panel.visible = true
 
 
-func update_hud(_distance_m: float, checkpoint_m: int, run_time: float) -> void:
-	var camp_name: String = str(CAMP_NAMES.get(checkpoint_m, "Pokhara"))
+func update_hud(camp_name: String, run_time: float) -> void:
 	hud_cp_label.text = "Camp: %s" % camp_name
 	hud_timer_label.text = "Time: %s" % _format_time(run_time)
 

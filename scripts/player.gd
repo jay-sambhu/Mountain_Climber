@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
 signal fell_and_respawned
+signal jumped
+signal stepped
 
 @export var move_speed: float = 7.0
 @export var jump_velocity: float = 8.2
@@ -19,6 +21,7 @@ signal fell_and_respawned
 var spawn_position: Vector3
 var pitch: float = -0.28
 var walk_time: float = 0.0
+var step_timer: float = 0.0
 var controls_enabled: bool = false
 var celebrating: bool = false
 var celebrate_time: float = 0.0
@@ -125,6 +128,7 @@ func _physics_process(delta: float) -> void:
 	# Jump
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = jump_velocity
+		jumped.emit()
 
 	# Movement relative to camera yaw
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
@@ -165,9 +169,14 @@ func _animate_character(delta: float, horizontal_speed: float) -> void:
 		left_arm.rotation.x = -swing * 0.85
 		right_arm.rotation.x = swing * 0.85
 		model.position.y = abs(sin(walk_time)) * 0.06
+		step_timer -= delta
+		if step_timer <= 0.0:
+			step_timer = 0.34
+			stepped.emit()
 	else:
 		# Smooth return to idle pose
 		walk_time = 0.0
+		step_timer = 0.08
 		left_leg.rotation.x = lerp(left_leg.rotation.x, 0.0, 10.0 * delta)
 		right_leg.rotation.x = lerp(right_leg.rotation.x, 0.0, 10.0 * delta)
 		left_arm.rotation.x = lerp(left_arm.rotation.x, 0.0, 10.0 * delta)
