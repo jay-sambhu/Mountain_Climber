@@ -13,6 +13,7 @@ signal touch_move_changed(dir: Vector2)
 signal touch_jump_pressed
 signal touch_sprint_changed(active: bool)
 signal quality_mode_changed(mode: String)
+signal auto_jump_changed(enabled: bool)
 signal mute_toggled
 signal ui_clicked
 
@@ -47,6 +48,7 @@ var selected_flag_id: String = "nepal"
 var selected_bag_id: String = "nepal"
 var mouse_sens: float = 0.003
 var quality_mode: String = "auto"
+var auto_jump_enabled: bool = false
 var selected_level: int = 1
 var unlocked_level: int = 1
 var _previous_screen: String = "menu"
@@ -97,12 +99,17 @@ var settings_sens_label: Label
 var settings_mute_btn: Button
 var settings_touch_btn: Button
 var settings_quality_btn: Button
+var settings_auto_jump_btn: Button
 var settings_stats_label: Label
 var help_panel: PanelContainer
 var about_panel: PanelContainer
 var touch_controls_root: Control
 var touch_enabled: bool = false
-var _touch_dir: Vector2 = Vector2.ZERO
+var joystick_area: Control
+var joystick_knob: TextureRect
+var joystick_touch_idx: int = -1
+var joystick_mouse_down: bool = false
+var joystick_radius: float = 52.0
 var _icon_check: ImageTexture
 var _icon_play: ImageTexture
 
@@ -144,6 +151,10 @@ func get_quality_mode() -> String:
 	return quality_mode
 
 
+func get_auto_jump_enabled() -> bool:
+	return auto_jump_enabled
+
+
 func get_selected_level() -> int:
 	return selected_level
 
@@ -182,6 +193,7 @@ func _load_profile() -> void:
 		selected_bag_id = str(cfg.get_value("player", "bag_id", "nepal"))
 		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
 		quality_mode = str(cfg.get_value("player", "quality_mode", "auto"))
+		auto_jump_enabled = bool(cfg.get_value("player", "auto_jump", false))
 		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 5)
 
 
@@ -193,6 +205,7 @@ func _save_profile() -> void:
 	cfg.set_value("player", "bag_id", selected_bag_id)
 	cfg.set_value("player", "mouse_sens", mouse_sens)
 	cfg.set_value("player", "quality_mode", quality_mode)
+	cfg.set_value("player", "auto_jump", auto_jump_enabled)
 	cfg.set_value("player", "unlocked_level", unlocked_level)
 	cfg.save(SAVE_PATH)
 
@@ -831,6 +844,13 @@ func _build_ui() -> void:
 	settings_quality_btn.pressed.connect(_on_cycle_quality)
 	set_vbox.add_child(settings_quality_btn)
 
+	settings_auto_jump_btn = Button.new()
+	settings_auto_jump_btn.text = "Auto Jump: ON" if auto_jump_enabled else "Auto Jump: OFF"
+	settings_auto_jump_btn.custom_minimum_size = Vector2(0, 38)
+	_style_button(settings_auto_jump_btn, false)
+	settings_auto_jump_btn.pressed.connect(_on_toggle_auto_jump)
+	set_vbox.add_child(settings_auto_jump_btn)
+
 	var set_close := Button.new()
 	set_close.text = "Back"
 	set_close.custom_minimum_size = Vector2(0, 38)
@@ -1259,6 +1279,23 @@ func _create_arrow_icon(dir_name: String) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+func _create_circle_tex(diameter: int, fill_c: Color, ring_c: Color, ring_w: float) -> ImageTexture:
+	var img := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var center: float = float(diameter - 1) * 0.5
+	var outer_r: float = center - 1.0
+	for y in range(diameter):
+		for x in range(diameter):
+			var d: float = Vector2(float(x) - center, float(y) - center).length()
+			if d <= outer_r:
+				var c: Color = ring_c if (ring_w > 0.0 and d >= outer_r - ring_w) else fill_c
+				# Soft anti-aliased outer edge
+				var alpha_mult: float = clamp((outer_r - d) * 1.2 + 0.5, 0.0, 1.0)
+				c.a *= alpha_mult
+				img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
 func _build_touch_controls() -> void:
 	touch_controls_root = Control.new()
 	touch_controls_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1266,41 +1303,37 @@ func _build_touch_controls() -> void:
 	touch_controls_root.visible = touch_enabled
 	hud_root.add_child(touch_controls_root)
 
-	# Bottom-left translucent D-pad with crisp procedural arrows
-	var pad := Control.new()
-	pad.anchor_left = 0.0
-	pad.anchor_right = 0.0
-	pad.anchor_top = 1.0
-	pad.anchor_bottom = 1.0
-	pad.offset_left = 20
-	pad.offset_top = -188
-	pad.offset_right = 188
-	pad.offset_bottom = -20
-	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	touch_controls_root.add_child(pad)
+	# Bottom-left sleek 360° Virtual Analog Joystick (multi-touch + mouse drag!)
+	joystick_area = Control.new()
+	joystick_area.anchor_left = 0.0
+	joystick_area.anchor_right = 0.0
+	joystick_area.anchor_top = 1.0
+	joystick_area.anchor_bottom = 1.0
+	joystick_area.offset_left = 24
+	joystick_area.offset_top = -178
+	joystick_area.offset_right = 178
+	joystick_area.offset_bottom = -24
+	joystick_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	joystick_area.gui_input.connect(_on_joystick_input)
+	touch_controls_root.add_child(joystick_area)
 
-	var dpad_specs: Array[Dictionary] = [
-		{"dir": "up", "vec": Vector2(0, -1), "pos": Vector2(58, 0)},
-		{"dir": "down", "vec": Vector2(0, 1), "pos": Vector2(58, 112)},
-		{"dir": "left", "vec": Vector2(-1, 0), "pos": Vector2(0, 56)},
-		{"dir": "right", "vec": Vector2(1, 0), "pos": Vector2(116, 56)},
-	]
-	for spec in dpad_specs:
-		var b := Button.new()
-		b.position = spec["pos"]
-		b.custom_minimum_size = Vector2(54, 54)
-		b.focus_mode = Control.FOCUS_NONE
-		b.icon = _create_arrow_icon(spec["dir"])
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.expand_icon = true
-		b.modulate = Color(1, 1, 1, 0.78)
-		_style_button(b, false)
-		var v: Vector2 = spec["vec"]
-		b.button_down.connect(func(): _on_touch_dir_down(v))
-		b.button_up.connect(func(): _on_touch_dir_up(v))
-		pad.add_child(b)
+	var base := TextureRect.new()
+	base.texture = _create_circle_tex(148, Color(0.06, 0.09, 0.15, 0.52), Color(1.0, 0.88, 0.22, 0.72), 4.0)
+	base.custom_minimum_size = Vector2(148, 148)
+	base.size = Vector2(148, 148)
+	base.position = Vector2(3, 3)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joystick_area.add_child(base)
 
-	# Bottom-right action buttons: JUMP & RUN (sprint/stairs)
+	joystick_knob = TextureRect.new()
+	joystick_knob.texture = _create_circle_tex(62, Color(1.0, 0.88, 0.22, 0.85), Color(1.0, 1.0, 1.0, 0.90), 3.0)
+	joystick_knob.custom_minimum_size = Vector2(62, 62)
+	joystick_knob.size = Vector2(62, 62)
+	joystick_knob.position = Vector2(46, 46)
+	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joystick_area.add_child(joystick_knob)
+
+	# Bottom-right action buttons: JUMP & RUN (sprint)
 	var run_btn := Button.new()
 	run_btn.text = "RUN"
 	run_btn.focus_mode = Control.FOCUS_NONE
@@ -1329,23 +1362,51 @@ func _build_touch_controls() -> void:
 	jump_btn.offset_right = -18
 	jump_btn.offset_top = -120
 	jump_btn.offset_bottom = -24
-	jump_btn.modulate = Color(1, 1, 1, 0.88)
+	jump_btn.modulate = Color(1, 1, 1, 0.90)
 	_style_button(jump_btn, true)
 	jump_btn.pressed.connect(func(): touch_jump_pressed.emit())
 	touch_controls_root.add_child(jump_btn)
 
 
-func _on_touch_dir_down(v: Vector2) -> void:
-	_touch_dir = (_touch_dir + v).clamp(Vector2(-1, -1), Vector2(1, 1))
-	touch_move_changed.emit(_touch_dir.normalized())
+func _update_joystick_pos(local_pos: Vector2) -> void:
+	var center := Vector2(77, 77)
+	var delta: Vector2 = local_pos - center
+	if delta.length() > joystick_radius:
+		delta = delta.normalized() * joystick_radius
+	joystick_knob.position = center + delta - Vector2(31, 31)
+	var norm: Vector2 = delta / joystick_radius
+	# Deadzone so resting near center stays still
+	if norm.length() < 0.12:
+		touch_move_changed.emit(Vector2.ZERO)
+	else:
+		touch_move_changed.emit(norm)
 
 
-func _on_touch_dir_up(v: Vector2) -> void:
-	_touch_dir = Vector2(
-		0.0 if v.x != 0.0 else _touch_dir.x,
-		0.0 if v.y != 0.0 else _touch_dir.y
-	)
-	touch_move_changed.emit(_touch_dir.normalized())
+func _reset_joystick() -> void:
+	joystick_touch_idx = -1
+	joystick_mouse_down = false
+	if joystick_knob:
+		joystick_knob.position = Vector2(46, 46)
+	touch_move_changed.emit(Vector2.ZERO)
+
+
+func _on_joystick_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and joystick_touch_idx == -1:
+			joystick_touch_idx = event.index
+			_update_joystick_pos(event.position)
+		elif not event.pressed and event.index == joystick_touch_idx:
+			_reset_joystick()
+	elif event is InputEventScreenDrag and event.index == joystick_touch_idx:
+		_update_joystick_pos(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		joystick_mouse_down = event.pressed
+		if event.pressed:
+			_update_joystick_pos(event.position)
+		else:
+			_reset_joystick()
+	elif event is InputEventMouseMotion and joystick_mouse_down:
+		_update_joystick_pos(event.position)
 
 
 func _on_toggle_touch_controls() -> void:
@@ -1355,9 +1416,16 @@ func _on_toggle_touch_controls() -> void:
 	if settings_touch_btn:
 		settings_touch_btn.text = "Touch Controls: ON" if touch_enabled else "Touch Controls: OFF"
 	if not touch_enabled:
-		_touch_dir = Vector2.ZERO
-		touch_move_changed.emit(Vector2.ZERO)
+		_reset_joystick()
 		touch_sprint_changed.emit(false)
+
+
+func _on_toggle_auto_jump() -> void:
+	auto_jump_enabled = not auto_jump_enabled
+	if settings_auto_jump_btn:
+		settings_auto_jump_btn.text = "Auto Jump: ON" if auto_jump_enabled else "Auto Jump: OFF"
+	_save_profile()
+	auto_jump_changed.emit(auto_jump_enabled)
 
 
 func _on_cycle_quality() -> void:

@@ -6,7 +6,7 @@ signal stepped
 
 @export var move_speed: float = 7.0
 @export var sprint_speed: float = 9.6
-@export var jump_velocity: float = 8.2
+@export var jump_velocity: float = 8.6
 @export var gravity: float = 20.0
 @export var mouse_sensitivity: float = 0.003
 @export var fall_y: float = -12.0
@@ -32,6 +32,10 @@ var dynamic_fall_y: float = -12.0
 var touch_move: Vector2 = Vector2.ZERO
 var touch_sprint: bool = false
 var touch_jump_queued: bool = false
+var auto_jump_enabled: bool = false
+var coyote_timer: float = 0.0
+var jump_buffer_timer: float = 0.0
+var auto_jump_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -88,6 +92,10 @@ func set_touch_sprint(active: bool) -> void:
 
 func trigger_touch_jump() -> void:
 	touch_jump_queued = true
+
+
+func set_auto_jump_enabled(enabled: bool) -> void:
+	auto_jump_enabled = enabled
 
 
 func rotate_camera_by(dx: float, dy: float) -> void:
@@ -213,35 +221,55 @@ func _physics_process(delta: float) -> void:
 		respawn()
 		return
 
-	# Gravity
-	if not is_on_floor():
+	# Coyote time & jump buffer make jumping feel crisp and forgiving!
+	if is_on_floor():
+		coyote_timer = 0.12
+	else:
+		coyote_timer = max(0.0, coyote_timer - delta)
 		velocity.y -= gravity * delta
 
-	# Jump (keyboard Space OR touch JUMP button)
+	if auto_jump_cooldown > 0.0:
+		auto_jump_cooldown = max(0.0, auto_jump_cooldown - delta)
+
 	var wants_jump: bool = Input.is_action_just_pressed("jump") or touch_jump_queued
 	touch_jump_queued = false
-	if wants_jump and is_on_floor():
+	if wants_jump:
+		jump_buffer_timer = 0.12
+	else:
+		jump_buffer_timer = max(0.0, jump_buffer_timer - delta)
+
+	if jump_buffer_timer > 0.0 and coyote_timer > 0.0:
 		velocity.y = jump_velocity
+		jump_buffer_timer = 0.0
+		coyote_timer = 0.0
 		jumped.emit()
 
-	# Movement relative to camera yaw (keyboard WASD/Arrows OR touch D-pad)
+	# Movement relative to camera yaw (keyboard WASD/Arrows OR analog virtual joystick)
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var analog_strength: float = 1.0
 	if touch_move.length_squared() > 0.01:
 		input_dir = touch_move
+		analog_strength = clamp(touch_move.length(), 0.25, 1.0)
 	var cam_basis: Basis = camera_pivot.global_transform.basis
 	var direction: Vector3 = cam_basis * Vector3(input_dir.x, 0.0, input_dir.y)
 	direction.y = 0.0
 	direction = direction.normalized()
 
 	var is_sprinting: bool = Input.is_action_pressed("sprint") or Input.is_key_pressed(KEY_SHIFT) or touch_sprint
-	var current_speed: float = sprint_speed if is_sprinting else move_speed
+	var current_speed: float = (sprint_speed if is_sprinting else move_speed) * analog_strength
 
 	if direction != Vector3.ZERO:
 		velocity.x = direction.x * current_speed
 		velocity.z = direction.z * current_speed
-		# Smooth stair-climb assist when holding Shift + W/Up into stone steps (sidi)
-		if is_sprinting and is_on_floor() and is_on_wall():
-			velocity.y = max(velocity.y, 4.4)
+		# Effortless stair-climb assist on stone stairs (works with joystick OR Shift+W/Up!)
+		if is_on_floor() and is_on_wall():
+			if auto_jump_enabled and auto_jump_cooldown <= 0.0:
+				velocity.y = jump_velocity
+				auto_jump_cooldown = 0.35
+				coyote_timer = 0.0
+				jumped.emit()
+			else:
+				velocity.y = max(velocity.y, 4.6 if is_sprinting else 3.8)
 		var target_yaw: float = atan2(-direction.x, -direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, target_yaw, min(1.0, 12.0 * delta))
 	else:
