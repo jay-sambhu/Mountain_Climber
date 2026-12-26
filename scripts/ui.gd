@@ -719,9 +719,12 @@ func _build_ui() -> void:
 	_refresh_bag_ui()
 	_refresh_level_ui()
 
-	# --- TOP-RIGHT CORNER SETTINGS GEAR ICON ---
+	# --- TOP-RIGHT CORNER SETTINGS GEAR ICON (procedural ImageTexture so web fonts never break!) ---
 	settings_gear_btn = Button.new()
-	settings_gear_btn.text = "⚙"
+	settings_gear_btn.text = ""
+	settings_gear_btn.icon = _create_gear_icon()
+	settings_gear_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_gear_btn.expand_icon = true
 	settings_gear_btn.tooltip_text = "Settings & Profile"
 	settings_gear_btn.custom_minimum_size = Vector2(46, 46)
 	settings_gear_btn.anchor_left = 1.0
@@ -732,7 +735,6 @@ func _build_ui() -> void:
 	settings_gear_btn.offset_right = -16
 	settings_gear_btn.offset_top = 16
 	settings_gear_btn.offset_bottom = 62
-	settings_gear_btn.add_theme_font_size_override("font_size", 22)
 	_style_button(settings_gear_btn, false)
 	settings_gear_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
 	add_child(settings_gear_btn)
@@ -823,7 +825,8 @@ func _build_ui() -> void:
 		"•  MOUSE  —  Look around (Click screen to capture)\n" +
 		"•  ESC  —  Pause game & free mouse cursor\n" +
 		"•  BASE CAMP STORE  —  Choose Asian Flags & 360° Bags\n" +
-		"•  ⚙ (Top-Right)  —  Profile, Sound & Mouse Sensitivity"
+		"•  Gear Icon (Top-Right)  —  Profile, Sound & Mouse Sensitivity\n" +
+		"•  Menu Keys  —  Up/Down Arrows & Enter to select"
 	)
 	help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_body.modulate = Color(0.90, 0.94, 0.99)
@@ -990,7 +993,7 @@ func _refresh_level_ui() -> void:
 			btn.disabled = false
 			btn.add_theme_color_override("font_color", YELLOW_ACCENT if num == selected_level else Color(0.92, 0.95, 0.99))
 		else:
-			btn.text = "🔒 %s  [%s]" % [info["name"], info["diff"]]
+			btn.text = "[LOCKED] %s  [%s]" % [info["name"], info["diff"]]
 			btn.disabled = true
 
 
@@ -1114,6 +1117,7 @@ func show_settings() -> void:
 		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
 	]
 	settings_panel.visible = true
+	call_deferred("_focus_first", settings_panel)
 
 
 func _close_overlay() -> void:
@@ -1143,20 +1147,81 @@ func _on_sens_slider_changed(val: float) -> void:
 	sensitivity_changed.emit(mouse_sens)
 
 
+func _create_gear_icon() -> ImageTexture:
+	# Clean procedural 32x32 gear icon (zero font/emoji dependency on web!)
+	var size: int = 32
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var c := Vector2(15.5, 15.5)
+	var fg := YELLOW_ACCENT
+	for y in range(size):
+		for x in range(size):
+			var p := Vector2(float(x), float(y)) - c
+			var r: float = p.length()
+			var ang: float = atan2(p.y, p.x)
+			# 8 rounded gear teeth
+			var tooth: float = 1.0 if cos(ang * 8.0) > 0.2 else 0.0
+			var outer_r: float = 10.6 + tooth * 3.2
+			var inner_r: float = 5.0
+			if r <= outer_r and r >= inner_r:
+				img.set_pixel(x, y, fg)
+	return ImageTexture.create_from_image(img)
+
+
+func _focus_first(node: Node) -> bool:
+	if node is Control:
+		var ctrl := node as Control
+		if not ctrl.visible:
+			return false
+		if ctrl is Button:
+			var btn := ctrl as Button
+			if not btn.disabled and btn.focus_mode != Control.FOCUS_NONE:
+				btn.grab_focus()
+				return true
+		elif ctrl is LineEdit and ctrl.focus_mode != Control.FOCUS_NONE:
+			ctrl.grab_focus()
+			return true
+	for child in node.get_children():
+		if _focus_first(child):
+			return true
+	return false
+
+
+func _get_active_menu_panel() -> Control:
+	for p in [login_panel, menu_panel, level_panel, store_panel, settings_panel, help_panel, about_panel, pause_panel, finish_panel]:
+		if p != null and p.visible:
+			return p
+	return null
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var active_panel: Control = _get_active_menu_panel()
+	if active_panel == null:
+		return
+	if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused == null or not active_panel.is_ancestor_of(focused):
+			_focus_first(active_panel)
+			get_viewport().set_input_as_handled()
+
+
 func show_help() -> void:
 	_hide_all()
 	help_panel.visible = true
+	call_deferred("_focus_first", help_panel)
 
 
 func show_about() -> void:
 	_hide_all()
 	about_panel.visible = true
+	call_deferred("_focus_first", about_panel)
 
 
 func show_login() -> void:
 	_hide_all()
 	name_input.text = player_name if player_name != "Guest" else ""
 	login_panel.visible = true
+	call_deferred("_focus_first", login_panel)
 
 
 func show_menu() -> void:
@@ -1165,19 +1230,22 @@ func show_menu() -> void:
 	_refresh_bag_ui()
 	_refresh_level_ui()
 	if menu_play_btn:
-		menu_play_btn.text = "PLAY LEVEL %d" % selected_level
+		menu_play_btn.text = "PLAY TUTORIAL" if selected_level == 0 else ("PLAY LEVEL %d" % selected_level)
 	welcome_label.text = "Climber: %s" % player_name
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
 	else:
 		best_label.text = "Best Time: --:--"
 	menu_panel.visible = true
+	if menu_play_btn:
+		menu_play_btn.call_deferred("grab_focus")
 
 
 func show_levels() -> void:
 	_hide_all()
 	_refresh_level_ui()
 	level_panel.visible = true
+	call_deferred("_focus_first", level_panel)
 
 
 func show_store(tab_name: String = "flags") -> void:
@@ -1186,6 +1254,7 @@ func show_store(tab_name: String = "flags") -> void:
 	_refresh_bag_ui()
 	_switch_store_tab(tab_name)
 	store_panel.visible = true
+	call_deferred("_focus_first", store_panel)
 
 
 func show_hud(level_num: int) -> void:
@@ -1198,6 +1267,7 @@ func show_hud(level_num: int) -> void:
 func show_pause() -> void:
 	_hide_all()
 	pause_panel.visible = true
+	call_deferred("_focus_first", pause_panel)
 
 
 func show_finish(level_num: int, end_name: String, run_time: float) -> void:
@@ -1209,6 +1279,7 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 		finish_next_btn.visible = true
 		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 		finish_panel.visible = true
+		call_deferred("_focus_first", finish_panel)
 		return
 	unlock_next_level(level_num)
 	finish_next_btn.text = "Next Level"
@@ -1228,6 +1299,7 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 		finish_next_btn.visible = true
 		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 	finish_panel.visible = true
+	call_deferred("_focus_first", finish_panel)
 
 
 func update_hud(camp_name: String, run_time: float) -> void:
