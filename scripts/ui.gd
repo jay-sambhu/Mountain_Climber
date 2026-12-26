@@ -12,6 +12,7 @@ signal sensitivity_changed(val: float)
 signal touch_move_changed(dir: Vector2)
 signal touch_jump_pressed
 signal touch_sprint_changed(active: bool)
+signal quality_mode_changed(mode: String)
 signal mute_toggled
 signal ui_clicked
 
@@ -45,6 +46,7 @@ var best_time: float = 0.0
 var selected_flag_id: String = "nepal"
 var selected_bag_id: String = "nepal"
 var mouse_sens: float = 0.003
+var quality_mode: String = "auto"
 var selected_level: int = 1
 var unlocked_level: int = 1
 var _previous_screen: String = "menu"
@@ -94,6 +96,7 @@ var settings_sens_slider: HSlider
 var settings_sens_label: Label
 var settings_mute_btn: Button
 var settings_touch_btn: Button
+var settings_quality_btn: Button
 var settings_stats_label: Label
 var help_panel: PanelContainer
 var about_panel: PanelContainer
@@ -137,6 +140,10 @@ func get_mouse_sensitivity() -> float:
 	return mouse_sens
 
 
+func get_quality_mode() -> String:
+	return quality_mode
+
+
 func get_selected_level() -> int:
 	return selected_level
 
@@ -174,6 +181,7 @@ func _load_profile() -> void:
 		selected_flag_id = str(cfg.get_value("player", "flag_id", "nepal"))
 		selected_bag_id = str(cfg.get_value("player", "bag_id", "nepal"))
 		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
+		quality_mode = str(cfg.get_value("player", "quality_mode", "auto"))
 		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 5)
 
 
@@ -184,6 +192,7 @@ func _save_profile() -> void:
 	cfg.set_value("player", "flag_id", selected_flag_id)
 	cfg.set_value("player", "bag_id", selected_bag_id)
 	cfg.set_value("player", "mouse_sens", mouse_sens)
+	cfg.set_value("player", "quality_mode", quality_mode)
 	cfg.set_value("player", "unlocked_level", unlocked_level)
 	cfg.save(SAVE_PATH)
 
@@ -815,6 +824,13 @@ func _build_ui() -> void:
 	settings_touch_btn.pressed.connect(_on_toggle_touch_controls)
 	set_vbox.add_child(settings_touch_btn)
 
+	settings_quality_btn = Button.new()
+	settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
+	settings_quality_btn.custom_minimum_size = Vector2(0, 38)
+	_style_button(settings_quality_btn, false)
+	settings_quality_btn.pressed.connect(_on_cycle_quality)
+	set_vbox.add_child(settings_quality_btn)
+
 	var set_close := Button.new()
 	set_close.text = "Back"
 	set_close.custom_minimum_size = Vector2(0, 38)
@@ -1342,6 +1358,16 @@ func _on_toggle_touch_controls() -> void:
 		_touch_dir = Vector2.ZERO
 		touch_move_changed.emit(Vector2.ZERO)
 		touch_sprint_changed.emit(false)
+
+
+func _on_cycle_quality() -> void:
+	var modes: Array[String] = ["auto", "low", "med", "high"]
+	var idx: int = modes.find(quality_mode)
+	quality_mode = modes[(idx + 1) % modes.size()]
+	if settings_quality_btn:
+		settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
+	_save_profile()
+	quality_mode_changed.emit(quality_mode)
 
 
 func _focus_first(node: Node) -> bool:

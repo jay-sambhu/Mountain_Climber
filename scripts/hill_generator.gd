@@ -5,9 +5,10 @@ signal summit_reached
 
 const SEGMENT_LENGTH: float = 5.0
 const PATH_WIDTH: float = 6.5
-const VISIBLE_NEAR: float = 20.0
-const VISIBLE_FAR: float = 88.0
-const VISIBLE_SIDE: float = 48.0
+var visible_near: float = 20.0
+var visible_far: float = 78.0
+var visible_side: float = 44.0
+var backdrop_node: Node3D
 
 const LEVEL_CONFIGS: Dictionary = {
 	0: {
@@ -277,9 +278,9 @@ func get_end_camp_name() -> String:
 
 
 func _build_himalayan_backdrop() -> void:
-	var backdrop := Node3D.new()
-	backdrop.name = "MountainBackdrop"
-	add_child(backdrop)
+	backdrop_node = Node3D.new()
+	backdrop_node.name = "MountainBackdrop"
+	add_child(backdrop_node)
 
 	var peaks: Array[Dictionary] = [
 		{"pos": Vector3(-75, -18, -140), "r": 58.0, "h": 115.0},
@@ -322,7 +323,7 @@ func _build_himalayan_backdrop() -> void:
 		cap.rotation.y = float(i) * 0.7
 		peak_root.add_child(cap)
 
-		backdrop.add_child(peak_root)
+		backdrop_node.add_child(peak_root)
 
 
 func _build_hill() -> void:
@@ -850,6 +851,24 @@ func _on_summit_entered(body: Node) -> void:
 	summit_reached.emit()
 
 
+func set_render_tier(tier: int, is_portrait: bool) -> void:
+	# Adaptive chunk render distance based on device tier (0=Low, 1=Med, 2=High) & orientation
+	if tier <= 0:
+		visible_far = 48.0 if is_portrait else 58.0
+		visible_near = 14.0
+		visible_side = 30.0 if is_portrait else 36.0
+	elif tier == 1:
+		visible_far = 60.0 if is_portrait else 78.0
+		visible_near = 16.0 if is_portrait else 20.0
+		visible_side = 36.0 if is_portrait else 44.0
+	else:
+		visible_far = 76.0 if is_portrait else 98.0
+		visible_near = 20.0 if is_portrait else 24.0
+		visible_side = 44.0 if is_portrait else 54.0
+	_last_vis_dist = -999.0
+	_last_vis_look_z = -999.0
+
+
 func update_visibility(player_pos: Vector3, look_dir: Vector3 = Vector3(0.0, 0.0, -1.0), force: bool = false) -> void:
 	var player_dist: float = max(0.0, -player_pos.z)
 	var look_z: float = -look_dir.z
@@ -861,14 +880,14 @@ func update_visibility(player_pos: Vector3, look_dir: Vector3 = Vector3(0.0, 0.0
 	var ahead_range: float
 	var behind_range: float
 	if look_z >= 0.25:
-		ahead_range = VISIBLE_FAR
-		behind_range = VISIBLE_NEAR
+		ahead_range = visible_far
+		behind_range = visible_near
 	elif look_z <= -0.25:
-		ahead_range = VISIBLE_NEAR
-		behind_range = VISIBLE_FAR
+		ahead_range = visible_near
+		behind_range = visible_far
 	else:
-		ahead_range = VISIBLE_SIDE
-		behind_range = VISIBLE_SIDE
+		ahead_range = visible_side
+		behind_range = visible_side
 
 	for entry in segments:
 		var node: Node3D = entry["node"]
