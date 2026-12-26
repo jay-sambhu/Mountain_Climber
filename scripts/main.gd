@@ -1,5 +1,7 @@
 extends Node3D
 
+const GRAPHICS_PRESETS = preload("res://scripts/assets/graphics_presets.gd")
+
 enum GameState { MENU, PLAYING, PAUSED, FINISHED }
 
 @onready var hill: Node3D = $HillGenerator
@@ -102,6 +104,7 @@ func _start_level(level_num: int) -> void:
 	player.reset_to_start(hill.get_start_position())
 	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 	state = GameState.PLAYING
+	_set_obstacles_active(true)
 	ui.show_hud(current_level)
 	player.set_controls_enabled(true)
 	ui.show_toast("Reach %s!" % hill.get_end_camp_name(), Color(1.0, 0.92, 0.45), 2.5)
@@ -114,14 +117,20 @@ func _start_next_level() -> void:
 		_return_to_menu()
 
 
+func _set_obstacles_active(active: bool) -> void:
+	get_tree().call_group("obstacles", "set_process", active)
+
+
 func _pause_game() -> void:
 	state = GameState.PAUSED
+	_set_obstacles_active(false)
 	player.set_controls_enabled(false)
 	ui.show_pause()
 
 
 func _resume_game() -> void:
 	state = GameState.PLAYING
+	_set_obstacles_active(true)
 	ui.show_hud(current_level)
 	player.set_controls_enabled(true)
 
@@ -131,6 +140,7 @@ func _return_to_menu() -> void:
 	run_time = 0.0
 	confetti_pops_left = 0
 	hill.build_level(current_level)
+	_set_obstacles_active(false)
 	current_camp_name = hill.get_start_camp_name()
 	player.set_celebrating(false)
 	player.reset_to_start(hill.get_start_position())
@@ -163,9 +173,13 @@ func _apply_seasonal_theme() -> void:
 
 	var weather_type: String = str(current_theme.get("weather", "none"))
 	if weather_type == "none":
+		if weather_particles != null:
+			weather_particles.queue_free()
+			weather_particles = null
 		return
 	if weather_particles != null:
 		weather_particles.queue_free()
+		weather_particles = null
 	weather_particles = CPUParticles3D.new()
 	weather_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	weather_particles.emission_box_extents = Vector3(14.0, 2.0, 14.0)
@@ -251,10 +265,9 @@ func _apply_render_settings(force_refresh: bool = false) -> void:
 	var is_portrait: bool = vp_size.y > vp_size.x
 	last_is_portrait = is_portrait
 	hill.set_render_tier(render_tier, is_portrait)
-	var gp = load("res://scripts/assets/graphics_presets.gd")
 	var names: Array[String] = ["low", "med", "high", "ultra"]
-	var preset: Dictionary = gp.get_preset(names[clampi(render_tier, 0, 3)], is_portrait)
-	gp.apply_to_scene(preset, sun, world_env)
+	var preset: Dictionary = GRAPHICS_PRESETS.get_preset(names[clampi(render_tier, 0, 3)], is_portrait)
+	GRAPHICS_PRESETS.apply_to_scene(preset, sun, world_env)
 	if weather_particles != null:
 		weather_particles.amount = int(preset.get("weather_amount", 48))
 	if force_refresh:

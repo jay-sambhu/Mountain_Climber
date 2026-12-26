@@ -44,7 +44,10 @@ func _ready() -> void:
 	_wind_player.stream = _amb_wind
 	_wind_player.volume_db = -24.0
 	add_child(_wind_player)
-	if not muted:
+
+
+func _ensure_wind_playing() -> void:
+	if not muted and _wind_player != null and not _wind_player.playing:
 		_wind_player.play()
 
 
@@ -53,6 +56,7 @@ func set_surface(surface: String) -> void:
 
 
 func play_jump() -> void:
+	_ensure_wind_playing()
 	_play(_sfx_jump, -8.0)
 
 
@@ -74,6 +78,7 @@ func play_respawn() -> void:
 
 
 func play_click() -> void:
+	_ensure_wind_playing()
 	_play(_sfx_click, -10.0)
 
 
@@ -82,7 +87,7 @@ func play_victory() -> void:
 
 
 func play_confetti_bang() -> void:
-	_play(_sfx_confetti, 2.5, randf_range(0.94, 1.06))
+	_play(_sfx_confetti, -1.0, randf_range(0.94, 1.06))
 
 
 func toggle_mute() -> bool:
@@ -91,7 +96,7 @@ func toggle_mute() -> bool:
 		if muted:
 			_wind_player.stop()
 		else:
-			_wind_player.play()
+			_ensure_wind_playing()
 	return muted
 
 

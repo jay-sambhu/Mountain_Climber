@@ -2,6 +2,87 @@ class_name TreeBuilder
 extends RefCounted
 
 ## Reusable low-poly Himalayan flora builders (GL Compatibility safe).
+## Static mesh caches allow 50+ trees/tufts to share primitive GPU meshes.
+
+static var _pine_trunk_cache: Dictionary = {}
+static var _pine_cone_cache: Dictionary = {}
+static var _snow_cap_cache: Dictionary = {}
+static var _sphere_cache: Dictionary = {}
+static var _grass_blade_cache: Dictionary = {}
+
+
+static func _mat_key(mat: Material) -> int:
+	return mat.get_instance_id() if mat != null else 0
+
+
+static func _get_trunk_mesh(r_bot: float, r_top: float, h: float, segs: int, mat: Material) -> CylinderMesh:
+	var key := "%.4f_%.4f_%.4f_%d_%d" % [r_bot, r_top, h, segs, _mat_key(mat)]
+	if _pine_trunk_cache.has(key):
+		return _pine_trunk_cache[key] as CylinderMesh
+	var mesh := CylinderMesh.new()
+	mesh.bottom_radius = r_bot
+	mesh.top_radius = r_top
+	mesh.height = h
+	mesh.radial_segments = segs
+	mesh.material = mat
+	_pine_trunk_cache[key] = mesh
+	return mesh
+
+
+static func _get_cone_mesh(r: float, h: float, segs: int, mat: Material) -> CylinderMesh:
+	var key := "%.4f_%.4f_%d_%d" % [r, h, segs, _mat_key(mat)]
+	if _pine_cone_cache.has(key):
+		return _pine_cone_cache[key] as CylinderMesh
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.02
+	mesh.bottom_radius = r
+	mesh.height = h
+	mesh.radial_segments = segs
+	mesh.material = mat
+	_pine_cone_cache[key] = mesh
+	return mesh
+
+
+static func _get_snow_cap_mesh(r: float, h: float, segs: int, mat: Material) -> CylinderMesh:
+	var key := "%.4f_%.4f_%d_%d" % [r, h, segs, _mat_key(mat)]
+	if _snow_cap_cache.has(key):
+		return _snow_cap_cache[key] as CylinderMesh
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.02
+	mesh.bottom_radius = r
+	mesh.height = h
+	mesh.radial_segments = segs
+	mesh.material = mat
+	_snow_cap_cache[key] = mesh
+	return mesh
+
+
+static func _get_sphere_mesh(r: float, h: float, radial_segs: int, rings: int, mat: Material) -> SphereMesh:
+	var key := "%.4f_%.4f_%d_%d_%d" % [r, h, radial_segs, rings, _mat_key(mat)]
+	if _sphere_cache.has(key):
+		return _sphere_cache[key] as SphereMesh
+	var mesh := SphereMesh.new()
+	mesh.radius = r
+	mesh.height = h
+	mesh.radial_segments = radial_segs
+	mesh.rings = rings
+	mesh.material = mat
+	_sphere_cache[key] = mesh
+	return mesh
+
+
+static func _get_grass_blade_mesh(w: float, h: float, mat: Material) -> CylinderMesh:
+	var key := "%.4f_%.4f_%d" % [w, h, _mat_key(mat)]
+	if _grass_blade_cache.has(key):
+		return _grass_blade_cache[key] as CylinderMesh
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.006
+	mesh.bottom_radius = w
+	mesh.height = h
+	mesh.radial_segments = 3
+	mesh.material = mat
+	_grass_blade_cache[key] = mesh
+	return mesh
 
 
 static func make_pine_tree(
@@ -24,15 +105,10 @@ static func make_pine_tree(
 		{"pos": Vector3(0.05, 1.38, 0.03), "r_bot": 0.21, "r_top": 0.14, "h": 0.95, "rot": Vector3(-0.03, 0.35, 0.06)},
 		{"pos": Vector3(0.02, 2.25, 0.01), "r_bot": 0.14, "r_top": 0.07, "h": 1.05, "rot": Vector3(0.02, 0.8, -0.03)},
 	]
+	var trunk_segs: int = 7 if ultra else 6
 	for seg in trunk_segments:
 		var seg_mi := MeshInstance3D.new()
-		var seg_mesh := CylinderMesh.new()
-		seg_mesh.bottom_radius = seg["r_bot"]
-		seg_mesh.top_radius = seg["r_top"]
-		seg_mesh.height = seg["h"]
-		seg_mesh.radial_segments = 7 if ultra else 6
-		seg_mesh.material = mat_trunk
-		seg_mi.mesh = seg_mesh
+		seg_mi.mesh = _get_trunk_mesh(seg["r_bot"], seg["r_top"], seg["h"], trunk_segs, mat_trunk)
 		seg_mi.position = seg["pos"]
 		seg_mi.rotation = seg["rot"]
 		tree.add_child(seg_mi)
@@ -56,26 +132,14 @@ static func make_pine_tree(
 	var segs: int = 8 if ultra else 7
 	for t in tiers:
 		var cone := MeshInstance3D.new()
-		var c_mesh := CylinderMesh.new()
-		c_mesh.top_radius = 0.02
-		c_mesh.bottom_radius = t["r"]
-		c_mesh.height = t["h"]
-		c_mesh.radial_segments = segs
-		c_mesh.material = t["mat"]
-		cone.mesh = c_mesh
+		cone.mesh = _get_cone_mesh(t["r"], t["h"], segs, t["mat"])
 		cone.position = t["pos"]
 		cone.rotation = t["rot"]
 		tree.add_child(cone)
 
 		if snowy and mat_snow != null:
 			var cap := MeshInstance3D.new()
-			var cap_mesh := CylinderMesh.new()
-			cap_mesh.top_radius = 0.02
-			cap_mesh.bottom_radius = t["snow_r"]
-			cap_mesh.height = t["snow_h"]
-			cap_mesh.radial_segments = segs
-			cap_mesh.material = mat_snow
-			cap.mesh = cap_mesh
+			cap.mesh = _get_snow_cap_mesh(t["snow_r"], t["snow_h"], segs, mat_snow)
 			# Seat the snow cap slightly proud of the upper slope of each tier.
 			var base_pos: Vector3 = t["pos"]
 			var tier_h: float = t["h"]
@@ -108,13 +172,7 @@ static func make_rhododendron_tree(
 	]
 	for part in wood_parts:
 		var w_mi := MeshInstance3D.new()
-		var w_mesh := CylinderMesh.new()
-		w_mesh.bottom_radius = part["r_bot"]
-		w_mesh.top_radius = part["r_top"]
-		w_mesh.height = part["h"]
-		w_mesh.radial_segments = 6
-		w_mesh.material = mat_trunk
-		w_mi.mesh = w_mesh
+		w_mi.mesh = _get_trunk_mesh(part["r_bot"], part["r_top"], part["h"], 6, mat_trunk)
 		w_mi.position = part["pos"]
 		w_mi.rotation = part["rot"]
 		tree.add_child(w_mi)
@@ -129,13 +187,7 @@ static func make_rhododendron_tree(
 	]
 	for lc in leaf_clusters:
 		var l_mi := MeshInstance3D.new()
-		var l_mesh := SphereMesh.new()
-		l_mesh.radius = lc["r"]
-		l_mesh.height = lc["h"]
-		l_mesh.radial_segments = 6
-		l_mesh.rings = 3
-		l_mesh.material = mat_leaf
-		l_mi.mesh = l_mesh
+		l_mi.mesh = _get_sphere_mesh(lc["r"], lc["h"], 6, 3, mat_leaf)
 		l_mi.position = lc["pos"]
 		l_mi.scale = lc["scale"]
 		l_mi.rotation = lc["rot"]
@@ -155,13 +207,8 @@ static func make_rhododendron_tree(
 	for idx in range(blossoms.size()):
 		var b: Dictionary = blossoms[idx]
 		var b_mi := MeshInstance3D.new()
-		var b_mesh := SphereMesh.new()
-		b_mesh.radius = b["r"]
-		b_mesh.height = b["r"] * 1.75
-		b_mesh.radial_segments = 5
-		b_mesh.rings = 2
-		b_mesh.material = mat_blossom
-		b_mi.mesh = b_mesh
+		var br: float = b["r"]
+		b_mi.mesh = _get_sphere_mesh(br, br * 1.75, 5, 2, mat_blossom)
 		b_mi.position = b["pos"]
 		b_mi.rotation = Vector3(float(idx) * 0.4, float(idx) * 0.9, float(idx) * 0.25)
 		tree.add_child(b_mi)
@@ -185,13 +232,7 @@ static func make_grass_tuft(mat_grass: Material) -> Node3D:
 		pivot.rotation = blade["tilt"]
 
 		var b_mi := MeshInstance3D.new()
-		var b_mesh := CylinderMesh.new()
-		b_mesh.top_radius = 0.006
-		b_mesh.bottom_radius = blade["w"]
-		b_mesh.height = blade["h"]
-		b_mesh.radial_segments = 3
-		b_mesh.material = mat_grass
-		b_mi.mesh = b_mesh
+		b_mi.mesh = _get_grass_blade_mesh(blade["w"], blade["h"], mat_grass)
 		# Raise by half-height so the blade base stays anchored at y = 0.
 		b_mi.position = Vector3(0.0, blade["h"] * 0.5, 0.0)
 		b_mi.scale = Vector3(1.0, 1.0, 0.35)

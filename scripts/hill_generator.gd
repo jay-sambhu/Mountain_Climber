@@ -5,6 +5,11 @@ signal summit_reached
 
 const SEGMENT_LENGTH: float = 5.0
 const PATH_WIDTH: float = 6.5
+const TREE_BUILDER = preload("res://scripts/assets/tree_builder.gd")
+const TEMPLE_BUILDER = preload("res://scripts/assets/temple_builder.gd")
+const RIVER_BUILDER = preload("res://scripts/assets/river_builder.gd")
+const BRIDGE_STAIRS_BUILDER = preload("res://scripts/assets/bridge_stairs_builder.gd")
+const GRAPHICS_PRESETS = preload("res://scripts/assets/graphics_presets.gd")
 var visible_near: float = 20.0
 var visible_far: float = 78.0
 var visible_side: float = 44.0
@@ -186,8 +191,13 @@ func _process(delta: float) -> void:
 			var by: float = float(streak.get_meta("base_y"))
 			var spd: float = float(streak.get_meta("flow_speed"))
 			var ph: float = float(streak.get_meta("wave_phase"))
-			streak.position.x = bx + fmod(water_time * spd + ph, 5.0) - 2.5
-			streak.position.y = by + sin(water_time * 3.2 + ph) * 0.045
+			if streak.get_meta("is_foam", false) and streak.get_meta("is_boulder_crest", false):
+				streak.position.x = bx
+				streak.position.y = by + sin(water_time * spd * 1.4 + ph) * 0.04
+				streak.scale.x = 1.0 + sin(water_time * spd * 1.8 + ph) * 0.12
+			else:
+				streak.position.x = bx + fmod(water_time * spd + ph, 5.0) - 2.5
+				streak.position.y = by + sin(water_time * 3.2 + ph) * 0.045
 		else:
 			streak.position.x = fmod(water_time * 3.2, 6.0) - 3.0
 
@@ -373,22 +383,41 @@ func _build_hill() -> void:
 	base_boulder.position = Vector3(-4.2, 0.35, 3.8)
 	start_node.add_child(base_boulder)
 	if biome != "snow":
-		var base_tree := _make_pine_tree(1.15, biome == "alpine")
+		var base_tree := _make_pine_tree(1.15, biome == "alpine", 999)
 		base_tree.position = Vector3(4.1, 0.45, 3.2)
 		start_node.add_child(base_tree)
+
+	# Deep sloped rock/cliff skirt beneath StartCamp pad so it reads as a grounded peak
+	var start_skirt := MeshInstance3D.new()
+	var start_skirt_cyl := CylinderMesh.new()
+	start_skirt_cyl.top_radius = 7.4
+	start_skirt_cyl.bottom_radius = 15.5
+	start_skirt_cyl.height = 18.0
+	start_skirt_cyl.radial_segments = 8
+	start_skirt_cyl.material = mat_rock_dark if (biome in ["snow", "alpine", "rocky"]) else mat_grass_dark
+	start_skirt.mesh = start_skirt_cyl
+	start_skirt.position = Vector3(0.0, -9.5, 0.0)
+	start_skirt.rotation.y = PI * 0.125
+	start_node.add_child(start_skirt)
 
 	var start_pole := _make_mesh_box(Vector3(-3.8, 2.2, -1.6), Vector3(0.16, 4.4, 0.16), Vector3.ZERO, mat_pole)
 	start_node.add_child(start_pole)
 	start_node.add_child(_make_flag_mesh(Vector3(-3.0, 3.65, -1.6), Vector2(1.55, 1.05)))
 
+	# Solid stone foundation terrace directly beneath StartCamp temple (top flush with pad local top y = +0.5)
+	var temple_foundation := _make_box_body(Vector3(-7.4, -4.5, 0.5), Vector3(7.4, 10.0, 7.4), Vector3(0.0, 0.65, 0.0), mat_rock_dark)
+	temple_foundation.name = "TempleFoundation"
+	start_node.add_child(temple_foundation)
+	var temple_plinth := _make_mesh_box(Vector3(-7.4, 0.44, 0.5), Vector3(7.8, 0.14, 7.8), Vector3(0.0, 0.65, 0.0), mat_trail_stone)
+	start_node.add_child(temple_plinth)
+
 	# Authentic Nepali Temple / Gompa landmark matching this Chapter's city!
-	var temple_lib = load("res://scripts/assets/temple_builder.gd")
-	var start_temple: Node3D = temple_lib.build_landmark(
+	var start_temple: Node3D = TEMPLE_BUILDER.build_landmark(
 		str(current_config.get("chapter_city", "Pokhara")),
 		mat_trail_stone, mat_rock_dark, mat_trunk, mat_temple_roof,
 		mat_temple_gold, mat_temple_white, mat_temple_red
 	)
-	start_temple.position = Vector3(-7.6, 0.0, 0.5)
+	start_temple.position = Vector3(-7.4, 0.5, 0.5)
 	start_temple.rotation.y = 0.65
 	start_node.add_child(start_temple)
 
@@ -447,11 +476,12 @@ func _build_hill() -> void:
 		var is_gap: bool = allow_gaps and (not is_cp) and (not is_river) and (i >= 7) and (i % 11 == 0) and (d1 < total_len - 12)
 		var is_stairs: bool = (not is_cp) and (not is_river) and (not is_gap) and (stairs_start >= 0.0) and (dm >= stairs_start) and (dm <= stairs_end) and (i % 2 == 1)
 
+		var yaw_basis := Basis(Vector3.UP, yaw)
 		if is_river:
 			_build_khola_bridge(seg_root, yaw, river_name)
 		elif is_gap:
-			var stone_left := _make_box_body(Vector3(-0.9, -0.35, 1.0), Vector3(2.5, 0.75, 2.2), Vector3(0.0, yaw, 0.0), mat_rock)
-			var stone_right := _make_box_body(Vector3(0.9, 0.15, -1.0), Vector3(2.5, 0.75, 2.2), Vector3(0.0, yaw, 0.0), mat_rock_dark)
+			var stone_left := _make_box_body(yaw_basis * Vector3(-0.9, -0.35, 1.0), Vector3(2.5, 0.75, 2.2), Vector3(0.0, yaw, 0.0), mat_rock)
+			var stone_right := _make_box_body(yaw_basis * Vector3(0.9, 0.15, -1.0), Vector3(2.5, 0.75, 2.2), Vector3(0.0, yaw, 0.0), mat_rock_dark)
 			seg_root.add_child(stone_left)
 			seg_root.add_child(stone_right)
 		elif is_stairs:
@@ -469,15 +499,17 @@ func _build_hill() -> void:
 			if biome != "snow":
 				var tree_scale: float = 0.85 + float(i % 4) * 0.14
 				var snowy: bool = (biome == "alpine") and (dm >= total_len * 0.45)
-				var tree := _make_pine_tree(tree_scale, snowy)
-				tree.position = Vector3(prop_x, -0.35, 0.0)
-				tree.rotation.y = float(i) * 1.1
+				var tree := _make_pine_tree(tree_scale, snowy, i)
+				var shoulder_top_y: float = -1.7 + 0.75 / cos(0.48) - (absf(prop_x) - 5.6) * tan(0.48) - 0.25
+				tree.position = yaw_basis * Vector3(prop_x, shoulder_top_y, 0.0)
+				tree.rotation.y = yaw + float(i) * 1.1
 				seg_root.add_child(tree)
 			if i % 2 == 1:
 				var opp_x: float = -side_sign * (PATH_WIDTH * 0.5 + 1.7)
 				var rock_cluster := _make_rock_cluster(0.75 + float(i % 3) * 0.18, mat_rock, mat_rock_dark)
-				rock_cluster.position = Vector3(opp_x, 0.05, 0.0)
-				rock_cluster.rotation.y = float(i) * 0.8
+				var opp_shoulder_y: float = -1.7 + 0.75 / cos(0.48) - (absf(opp_x) - 5.6) * tan(0.48) - 0.08
+				rock_cluster.position = yaw_basis * Vector3(opp_x, opp_shoulder_y, 0.0)
+				rock_cluster.rotation.y = yaw + float(i) * 0.8
 				seg_root.add_child(rock_cluster)
 
 		# Level-specific obstacle mix!
@@ -534,23 +566,20 @@ func _build_hill() -> void:
 
 
 func _build_stone_stairs(seg_root: Node3D, dir_vec: Vector3, seg_len: float, slope_pitch: float, yaw: float, top_mat: Material, deep_mat: Material) -> void:
-	var bs_lib = load("res://scripts/assets/bridge_stairs_builder.gd")
-	bs_lib.build_detailed_stairs(seg_root, dir_vec, seg_len, slope_pitch, yaw, mat_trail_stone, mat_rock, mat_rock_dark)
+	BRIDGE_STAIRS_BUILDER.build_detailed_stairs(seg_root, dir_vec, seg_len, slope_pitch, yaw, mat_trail_stone, mat_rock, mat_rock_dark)
 	_add_mountain_shoulders(seg_root, seg_len, slope_pitch, yaw, top_mat, deep_mat)
 
 
 func _build_khola_bridge(seg_root: Node3D, yaw: float, river_name: String) -> void:
 	# True 3D mountain river (khola) with terraced canyon banks, wet boulders & animated ripples!
-	var river_lib = load("res://scripts/assets/river_builder.gd")
-	var anim_meshes: Array[MeshInstance3D] = river_lib.build_3d_river(
+	var anim_meshes: Array[MeshInstance3D] = RIVER_BUILDER.build_3d_river(
 		seg_root, yaw, 140.0, mat_water, mat_water_deep, mat_foam, mat_rock, mat_rock_dark
 	)
 	for m in anim_meshes:
 		water_ribbons.append(m)
 
 	# Authentic Nepali Jholunge Pool (Himalayan suspension bridge with towers, cables & prayer flags!)
-	var bs_lib = load("res://scripts/assets/bridge_stairs_builder.gd")
-	bs_lib.build_suspension_bridge(
+	BRIDGE_STAIRS_BUILDER.build_suspension_bridge(
 		seg_root, yaw, mat_plank, mat_trunk, mat_iron, mat_rock_dark, mat_temple_red, mat_temple_gold
 	)
 
@@ -585,12 +614,14 @@ func _make_flag_mesh(pos: Vector3, size: Vector2) -> MeshInstance3D:
 	return mi
 
 
-func _make_pine_tree(scale_factor: float, snowy: bool) -> Node3D:
-	var tree_lib = load("res://scripts/assets/tree_builder.gd")
+func _make_pine_tree(scale_factor: float, snowy: bool, seed_index: int = -1) -> Node3D:
 	# Mix in Nepal's national tree (Laliguras / Rhododendron) on non-snowy hills!
-	if not snowy and randf() < 0.24:
-		return tree_lib.make_rhododendron_tree(scale_factor * 0.92, mat_trunk, mat_leaf_1, mat_blossom)
-	return tree_lib.make_pine_tree(scale_factor, snowy, mat_trunk, mat_leaf_1, mat_leaf_2, mat_leaf_3, mat_snow, use_ultra_props)
+	if not snowy:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = current_level * 1000 + (seed_index if seed_index >= 0 else 0)
+		if rng.randf() < 0.24:
+			return TREE_BUILDER.make_rhododendron_tree(scale_factor * 0.92, mat_trunk, mat_leaf_1, mat_blossom)
+	return TREE_BUILDER.make_pine_tree(scale_factor, snowy, mat_trunk, mat_leaf_1, mat_leaf_2, mat_leaf_3, mat_snow, use_ultra_props)
 
 
 func _make_rock_cluster(size_factor: float, main_mat: Material, dark_mat: Material) -> Node3D:
@@ -636,6 +667,9 @@ func _build_checkpoint(camp_name: String, pos: Vector3) -> Node3D:
 	root.add_child(pole_l)
 	root.add_child(pole_r)
 
+	var cp_rope := _make_mesh_box(Vector3(0.0, 3.92, 0.0), Vector3(6.0, 0.06, 0.06), Vector3.ZERO, mat_trunk)
+	root.add_child(cp_rope)
+
 	root.add_child(_make_flag_mesh(Vector3(-2.12, 3.35, 0.0), Vector2(1.65, 1.1)))
 
 	var lantern := MeshInstance3D.new()
@@ -680,6 +714,19 @@ func _build_summit(end_name: String, pos: Vector3, snowy: bool) -> Node3D:
 
 	var pad := _make_box_body(Vector3(0.0, -0.5, -3.5), Vector3(13.5, 1.0, 11.5), Vector3.ZERO, mat_snow if snowy else mat_trail_stone)
 	root.add_child(pad)
+
+	# Deep sloped rock/cliff skirt beneath Summit pad so it reads as a grounded mountain peak
+	var summit_skirt := MeshInstance3D.new()
+	var summit_skirt_cyl := CylinderMesh.new()
+	summit_skirt_cyl.top_radius = 8.9
+	summit_skirt_cyl.bottom_radius = 19.5
+	summit_skirt_cyl.height = 22.0
+	summit_skirt_cyl.radial_segments = 8
+	summit_skirt_cyl.material = mat_rock_dark
+	summit_skirt.mesh = summit_skirt_cyl
+	summit_skirt.position = Vector3(0.0, -12.0, -3.5)
+	summit_skirt.rotation.y = PI * 0.125
+	root.add_child(summit_skirt)
 
 	var pole := _make_mesh_box(Vector3(0.0, 2.9, -4.5), Vector3(0.24, 5.8, 0.24), Vector3.ZERO, mat_pole)
 	root.add_child(pole)
@@ -787,10 +834,9 @@ func _on_summit_entered(body: Node) -> void:
 
 
 func set_render_tier(tier: int, is_portrait: bool) -> void:
-	var gp = load("res://scripts/assets/graphics_presets.gd")
 	var names: Array[String] = ["low", "med", "high", "ultra"]
 	var t_name: String = names[clampi(tier, 0, 3)]
-	var preset: Dictionary = gp.get_preset(t_name, is_portrait)
+	var preset: Dictionary = GRAPHICS_PRESETS.get_preset(t_name, is_portrait)
 	visible_far = float(preset["visible_far"])
 	visible_near = float(preset["visible_near"])
 	visible_side = float(preset["visible_side"])

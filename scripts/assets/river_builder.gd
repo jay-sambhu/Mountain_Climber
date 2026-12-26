@@ -70,13 +70,18 @@ static func build_3d_river(
 		)
 		river_root.add_child(ledge_mid)
 
-		var ledge_upper := _make_box(
-			Vector3(0.0, -0.35, side * 8.15),
-			Vector3(width, 1.75, 2.55),
-			Vector3(side * -0.06, 0.0, 0.0),
-			rock_dark_mat
-		)
-		river_root.add_child(ledge_upper)
+		# Keep upper bank ledges below trail level (top y <= -0.25) and notched outside |x| > 3.85m
+		# so canyon banks never clip horizontally through adjacent trail segments i-1 / i+1.
+		var upper_wing_len: float = maxf(width * 0.5 - 3.85, 1.0)
+		var upper_wing_cx: float = 3.85 + upper_wing_len * 0.5
+		for x_sign in [-1.0, 1.0]:
+			var ledge_upper := _make_box(
+				Vector3(x_sign * upper_wing_cx, -1.20, side * 8.15),
+				Vector3(upper_wing_len, 1.65, 2.55),
+				Vector3(side * -0.06, 0.0, 0.0),
+				rock_dark_mat
+			)
+			river_root.add_child(ledge_upper)
 
 	# 3. Layered deep & main water volume for real depth beneath the surface
 	var deep_core := _make_box(
@@ -94,6 +99,23 @@ static func build_3d_river(
 		water_mat
 	)
 	river_root.add_child(main_water)
+
+	# Lightweight water-hazard respawn zone right at the water surface
+	var hazard_area := Area3D.new()
+	hazard_area.name = "RiverHazardZone"
+	hazard_area.collision_layer = 0
+	hazard_area.collision_mask = 1
+	var hazard_col := CollisionShape3D.new()
+	var hazard_box := BoxShape3D.new()
+	hazard_box.size = Vector3(width, 0.8, 8.6)
+	hazard_col.shape = hazard_box
+	hazard_col.position = Vector3(0.0, -1.55, 0.0)
+	hazard_area.add_child(hazard_col)
+	hazard_area.body_entered.connect(func(body: Node) -> void:
+		if body.name == "Player" and body.has_method("respawn"):
+			body.respawn()
+	)
+	river_root.add_child(hazard_area)
 
 	# 4. Multi-strip 3D rippled water waves (angled longitudinal strips for volume & glint)
 	var wave_lanes: Array[Dictionary] = [
@@ -181,6 +203,7 @@ static func build_3d_river(
 		bow_crest.set_meta("flow_speed", 2.2)
 		bow_crest.set_meta("wave_phase", float(i) * 0.9)
 		bow_crest.set_meta("is_foam", true)
+		bow_crest.set_meta("is_boulder_crest", true)
 		river_root.add_child(bow_crest)
 		animated_meshes.append(bow_crest)
 
@@ -198,6 +221,7 @@ static func build_3d_river(
 			wake.set_meta("flow_speed", 3.4)
 			wake.set_meta("wave_phase", float(i) * 1.1 + w_side * 0.8)
 			wake.set_meta("is_foam", true)
+			wake.set_meta("is_boulder_crest", true)
 			river_root.add_child(wake)
 			animated_meshes.append(wake)
 

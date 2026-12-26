@@ -48,9 +48,9 @@ static func build_suspension_bridge(
 			)
 			pivot.add_child(wing)
 
-			# Heavy masonry deadman anchor block for backstay cables
+			# Heavy masonry deadman anchor block for backstay cables (outside trail half-width |x| >= 3.45m)
 			var anchor_block := _make_mesh_box(
-				Vector3(side * BRIDGE_CABLE_X, -0.22, bank_z + end_sign * 1.15),
+				Vector3(side * 3.95, -0.22, bank_z + end_sign * 1.15),
 				Vector3(0.95, 0.72, 0.95),
 				Vector3.ZERO,
 				mat_rock_dark
@@ -70,6 +70,18 @@ static func build_suspension_bridge(
 	col_shape.position = Vector3(0.0, -0.22, 0.0)
 	deck_col.add_child(col_shape)
 	pivot.add_child(deck_col)
+
+	# 3b. Invisible side guardrail collision strips along the bridge cables
+	for side in [-1.0, 1.0]:
+		var rail_col := StaticBody3D.new()
+		rail_col.name = "BridgeGuardrailLeft" if side < 0.0 else "BridgeGuardrailRight"
+		var rail_shape := CollisionShape3D.new()
+		var rail_box := BoxShape3D.new()
+		rail_box.size = Vector3(0.20, 1.80, BRIDGE_HALF_SPAN * 2.0 + 0.65)
+		rail_shape.shape = rail_box
+		rail_shape.position = Vector3(side * (BRIDGE_RAIL_X + 0.08), 0.90, 0.0)
+		rail_col.add_child(rail_shape)
+		pivot.add_child(rail_col)
 
 	# 4. Longitudinal under-deck wooden stringers (subtle arch)
 	var stringer_segs: int = 8
@@ -132,7 +144,7 @@ static func build_suspension_bridge(
 		# Backstay anchor cables down to the stone deadman blocks
 		for end_sign in [-1.0, 1.0]:
 			var saddle := Vector3(cable_x, BRIDGE_TOWER_TOP_Y, end_sign * BRIDGE_HALF_SPAN)
-			var anchor := Vector3(cable_x, -0.02, end_sign * (BRIDGE_HALF_SPAN + 1.15))
+			var anchor := Vector3(side * 3.95, -0.02, end_sign * (BRIDGE_HALF_SPAN + 1.15))
 			_add_cable_segment(pivot, saddle, anchor, 0.062, mat_iron)
 
 		# Waist-height handrail cable

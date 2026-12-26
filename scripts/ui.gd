@@ -21,28 +21,9 @@ signal ui_clicked
 
 const SAVE_PATH: String = "user://player.cfg"
 const YELLOW_ACCENT: Color = Color(1.0, 0.88, 0.22)
-const PANEL_BG: Color = Color(0.06, 0.09, 0.15, 0.90)
-const BORDER_GOLD: Color = Color(1.0, 0.84, 0.25, 0.45)
-
-const PACK_TINTS: Dictionary = {
-	"nepal": Color(0.55, 0.14, 0.20),
-	"india": Color(0.82, 0.48, 0.18),
-	"japan": Color(0.86, 0.86, 0.88),
-	"south_korea": Color(0.18, 0.30, 0.52),
-	"china": Color(0.72, 0.16, 0.16),
-	"thailand": Color(0.18, 0.20, 0.45),
-	"bhutan": Color(0.85, 0.48, 0.12),
-	"indonesia": Color(0.74, 0.18, 0.20),
-}
-
-const LEVEL_LABELS: Array[Dictionary] = [
-	{"num": 0, "name": "Tutorial: Practice Trail", "diff": "Learn"},
-	{"num": 1, "name": "Level 1: Pokhara to Nayapul", "diff": "Easy"},
-	{"num": 2, "name": "Level 2: Nayapul to Ulleri", "diff": "Easy-Med"},
-	{"num": 3, "name": "Level 3: Ulleri to Ghorepani", "diff": "Medium"},
-	{"num": 4, "name": "Level 4: Ghorepani to Tadapani", "diff": "Hard"},
-	{"num": 5, "name": "Level 5: Tadapani to Poon Hill", "diff": "Master"},
-]
+const PANEL_BG: Color = Color(0.06, 0.09, 0.15, 0.92)
+const BORDER_SUBTLE: Color = Color(0.68, 0.78, 0.92, 0.24)
+const DARK_TEXT: Color = Color(0.08, 0.08, 0.11)
 
 var player_name: String = ""
 var best_time: float = 0.0
@@ -62,6 +43,10 @@ var selected_level: int = 1
 var selected_chapter: int = 1
 var unlocked_level: int = 1
 var _previous_screen: String = "menu"
+var accent_color: Color = YELLOW_ACCENT
+var _panel_base_widths: Dictionary = {}
+var _settings_scroll: ScrollContainer
+var _flag_scroll: ScrollContainer
 var chapter_buttons: Dictionary = {}
 var chapter_subtitle_label: Label
 
@@ -143,10 +128,15 @@ var finish_next_btn: Button
 
 func _ready() -> void:
 	touch_enabled = DisplayServer.is_touchscreen_available()
+	var theme_mgr = load("res://scripts/theme_manager.gd")
+	var season_info: Dictionary = theme_mgr.get_current_theme()
+	accent_color = season_info.get("accent", YELLOW_ACCENT)
 	_icon_check = _create_check_icon()
 	_icon_play = _create_play_icon()
 	_load_profile()
 	_build_ui()
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 	flag_selected.emit(selected_flag_id)
 	bag_selected.emit(selected_bag_id)
 	boot_selected.emit(selected_boot_id)
@@ -269,18 +259,21 @@ func _save_profile() -> void:
 	cfg.save(SAVE_PATH)
 
 
-func _make_card_style(bg: Color, border: Color = BORDER_GOLD) -> StyleBoxFlat:
+func _make_card_style(bg: Color, border: Color = BORDER_SUBTLE) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.border_width_left = 2
-	sb.border_width_right = 2
-	sb.border_width_top = 2
-	sb.border_width_bottom = 2
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_width_top = 1
+	sb.border_width_bottom = 1
 	sb.corner_radius_top_left = 16
 	sb.corner_radius_top_right = 16
 	sb.corner_radius_bottom_left = 16
 	sb.corner_radius_bottom_right = 16
+	sb.shadow_color = Color(0, 0, 0, 0.42)
+	sb.shadow_size = 16
+	sb.shadow_offset = Vector2(0, 7)
 	sb.content_margin_left = 24
 	sb.content_margin_right = 24
 	sb.content_margin_top = 20
@@ -288,14 +281,27 @@ func _make_card_style(bg: Color, border: Color = BORDER_GOLD) -> StyleBoxFlat:
 	return sb
 
 
+func _make_pill_style(tint: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(tint.r, tint.g, tint.b, 0.16)
+	sb.border_color = Color(tint.r, tint.g, tint.b, 0.48)
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_width_top = 1
+	sb.border_width_bottom = 1
+	sb.corner_radius_top_left = 14
+	sb.corner_radius_top_right = 14
+	sb.corner_radius_bottom_left = 14
+	sb.corner_radius_bottom_right = 14
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+
 func _style_button(btn: Button, is_primary: bool = false) -> void:
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.18, 0.24, 0.34, 0.95) if is_primary else Color(0.11, 0.15, 0.23, 0.92)
-	normal.border_color = YELLOW_ACCENT if is_primary else Color(0.45, 0.56, 0.72, 0.45)
-	normal.border_width_left = 2
-	normal.border_width_right = 2
-	normal.border_width_top = 2
-	normal.border_width_bottom = 2
 	normal.corner_radius_top_left = 10
 	normal.corner_radius_top_right = 10
 	normal.corner_radius_bottom_left = 10
@@ -306,22 +312,85 @@ func _style_button(btn: Button, is_primary: bool = false) -> void:
 	normal.content_margin_bottom = 6
 
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.22, 0.28, 0.40, 1.0)
-	hover.border_color = YELLOW_ACCENT
-
 	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.14, 0.18, 0.28, 1.0)
-	pressed.border_color = YELLOW_ACCENT
+
+	if is_primary:
+		normal.bg_color = accent_color
+		normal.border_color = accent_color.darkened(0.28)
+		normal.border_width_left = 0
+		normal.border_width_right = 0
+		normal.border_width_top = 0
+		normal.border_width_bottom = 3
+
+		hover.bg_color = accent_color.lightened(0.10)
+		hover.border_color = accent_color.darkened(0.20)
+		hover.border_width_left = 0
+		hover.border_width_right = 0
+		hover.border_width_top = 0
+		hover.border_width_bottom = 3
+
+		pressed.bg_color = accent_color.darkened(0.08)
+		pressed.border_color = accent_color.darkened(0.32)
+		pressed.border_width_left = 0
+		pressed.border_width_right = 0
+		pressed.border_width_top = 0
+		pressed.border_width_bottom = 1
+		pressed.content_margin_top = 8
+		pressed.content_margin_bottom = 4
+
+		btn.add_theme_color_override("font_color", DARK_TEXT)
+		btn.add_theme_color_override("font_hover_color", DARK_TEXT)
+		btn.add_theme_color_override("font_focus_color", DARK_TEXT)
+		btn.add_theme_color_override("font_pressed_color", DARK_TEXT)
+	else:
+		normal.bg_color = Color(0.11, 0.15, 0.23, 0.88)
+		normal.border_color = Color(0.55, 0.66, 0.82, 0.30)
+		normal.border_width_left = 1
+		normal.border_width_right = 1
+		normal.border_width_top = 1
+		normal.border_width_bottom = 1
+
+		hover.bg_color = Color(0.16, 0.21, 0.31, 0.96)
+		hover.border_color = Color(0.76, 0.84, 0.96, 0.72)
+		hover.border_width_left = 1
+		hover.border_width_right = 1
+		hover.border_width_top = 1
+		hover.border_width_bottom = 1
+
+		pressed.bg_color = Color(0.09, 0.12, 0.19, 1.0)
+		pressed.border_color = accent_color
+		pressed.border_width_left = 1
+		pressed.border_width_right = 1
+		pressed.border_width_top = 1
+		pressed.border_width_bottom = 1
+
+		btn.add_theme_color_override("font_color", Color(0.92, 0.95, 0.99))
+		btn.add_theme_color_override("font_hover_color", Color(0.98, 0.99, 1.0))
+		btn.add_theme_color_override("font_focus_color", Color(0.98, 0.99, 1.0))
+		btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.99, 1.0))
+
+	var disabled_sb := StyleBoxFlat.new()
+	disabled_sb.bg_color = Color(0.08, 0.10, 0.15, 0.68)
+	disabled_sb.border_color = Color(0.30, 0.35, 0.44, 0.28)
+	disabled_sb.border_width_left = 1
+	disabled_sb.border_width_right = 1
+	disabled_sb.border_width_top = 1
+	disabled_sb.border_width_bottom = 1
+	disabled_sb.corner_radius_top_left = 10
+	disabled_sb.corner_radius_top_right = 10
+	disabled_sb.corner_radius_bottom_left = 10
+	disabled_sb.corner_radius_bottom_right = 10
+	disabled_sb.content_margin_left = 12
+	disabled_sb.content_margin_right = 12
+	disabled_sb.content_margin_top = 6
+	disabled_sb.content_margin_bottom = 6
 
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("focus", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
-	# Modern crisp text: yellow on hover, focus, pressed & primary!
-	btn.add_theme_color_override("font_color", YELLOW_ACCENT if is_primary else Color(0.92, 0.95, 0.99))
-	btn.add_theme_color_override("font_hover_color", YELLOW_ACCENT)
-	btn.add_theme_color_override("font_focus_color", YELLOW_ACCENT)
-	btn.add_theme_color_override("font_pressed_color", YELLOW_ACCENT)
+	btn.add_theme_stylebox_override("disabled", disabled_sb)
+	btn.add_theme_color_override("font_disabled_color", Color(0.48, 0.54, 0.62, 0.85))
 
 
 func _make_centered_panel(width: float) -> PanelContainer:
@@ -335,7 +404,26 @@ func _make_centered_panel(width: float) -> PanelContainer:
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	panel.add_theme_stylebox_override("panel", _make_card_style(PANEL_BG))
 	add_child(panel)
+	_panel_base_widths[panel] = width
 	return panel
+
+
+func _apply_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var vp_size: Vector2 = vp.get_visible_rect().size
+	var max_w: float = max(240.0, vp_size.x - 24.0)
+	for panel in _panel_base_widths.keys():
+		if is_instance_valid(panel):
+			panel.custom_minimum_size.x = min(float(_panel_base_widths[panel]), max_w)
+	if finish_panel and is_instance_valid(finish_panel):
+		finish_panel.custom_minimum_size.x = min(440.0, max_w)
+	if _flag_scroll and is_instance_valid(_flag_scroll):
+		_flag_scroll.custom_minimum_size.x = min(560.0, max(220.0, vp_size.x - 72.0))
+		_flag_scroll.custom_minimum_size.y = min(320.0, max(160.0, vp_size.y - 250.0))
+	if _settings_scroll and is_instance_valid(_settings_scroll):
+		_settings_scroll.custom_minimum_size.y = min(360.0, max(180.0, vp_size.y - 160.0))
 
 
 func _build_ui() -> void:
@@ -351,7 +439,7 @@ func _build_ui() -> void:
 	login_badge.text = "ANNAPURNA EXPEDITION"
 	login_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	login_badge.add_theme_font_size_override("font_size", 12)
-	login_badge.modulate = YELLOW_ACCENT
+	login_badge.modulate = accent_color
 	login_vbox.add_child(login_badge)
 
 	var login_title := Label.new()
@@ -394,12 +482,17 @@ func _build_ui() -> void:
 
 	var theme_mgr = load("res://scripts/theme_manager.gd")
 	var season_info: Dictionary = theme_mgr.get_current_theme()
+	var badge_pill := PanelContainer.new()
+	badge_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	badge_pill.add_theme_stylebox_override("panel", _make_pill_style(accent_color))
+	menu_vbox.add_child(badge_pill)
+
 	var menu_badge := Label.new()
 	menu_badge.text = str(season_info["badge"]).to_upper()
 	menu_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu_badge.add_theme_font_size_override("font_size", 12)
-	menu_badge.modulate = season_info["accent"]
-	menu_vbox.add_child(menu_badge)
+	menu_badge.add_theme_font_size_override("font_size", 11)
+	menu_badge.modulate = accent_color
+	badge_pill.add_child(menu_badge)
 
 	var title := Label.new()
 	title.text = "MOUNTAIN CLIMBER"
@@ -408,56 +501,85 @@ func _build_ui() -> void:
 	menu_vbox.add_child(title)
 
 	var info_card := PanelContainer.new()
-	info_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.10, 0.14, 0.22, 0.85), Color(0.42, 0.54, 0.72, 0.35)))
+	var info_style := _make_card_style(Color(0.10, 0.14, 0.22, 0.85), Color(0.55, 0.68, 0.85, 0.24))
+	info_style.content_margin_left = 14
+	info_style.content_margin_right = 14
+	info_style.content_margin_top = 10
+	info_style.content_margin_bottom = 10
+	info_style.shadow_size = 6
+	info_style.shadow_offset = Vector2(0, 3)
+	info_card.add_theme_stylebox_override("panel", info_style)
 	menu_vbox.add_child(info_card)
-	var info_vbox := VBoxContainer.new()
-	info_vbox.add_theme_constant_override("separation", 4)
-	info_card.add_child(info_vbox)
 
-	welcome_label = Label.new()
-	welcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	welcome_label.modulate = YELLOW_ACCENT
-	info_vbox.add_child(welcome_label)
+	var info_strip := HBoxContainer.new()
+	info_strip.add_theme_constant_override("separation", 12)
+	info_strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_card.add_child(info_strip)
 
-	var loadout_row := HBoxContainer.new()
-	loadout_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	loadout_row.add_theme_constant_override("separation", 12)
-	info_vbox.add_child(loadout_row)
+	# Left column: Flag preview + Climber name + Best time
+	var left_col := HBoxContainer.new()
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_col.add_theme_constant_override("separation", 10)
+	left_col.alignment = BoxContainer.ALIGNMENT_BEGIN
+	info_strip.add_child(left_col)
 
 	menu_flag_preview = TextureRect.new()
 	menu_flag_preview.custom_minimum_size = Vector2(44, 30)
+	menu_flag_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_flag_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	menu_flag_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	loadout_row.add_child(menu_flag_preview)
+	left_col.add_child(menu_flag_preview)
 
-	menu_flag_label = Label.new()
-	menu_flag_label.modulate = Color(0.90, 0.94, 0.99)
-	loadout_row.add_child(menu_flag_label)
+	var left_meta := VBoxContainer.new()
+	left_meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	left_meta.add_theme_constant_override("separation", 1)
+	left_col.add_child(left_meta)
 
-	menu_bag_label = Label.new()
-	menu_bag_label.modulate = Color(0.76, 0.88, 1.0)
-	loadout_row.add_child(menu_bag_label)
+	welcome_label = Label.new()
+	welcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	welcome_label.add_theme_font_size_override("font_size", 14)
+	welcome_label.modulate = Color(0.95, 0.97, 1.0)
+	left_meta.add_child(welcome_label)
 
 	best_label = Label.new()
-	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	best_label.modulate = Color(0.72, 0.90, 1.0)
-	info_vbox.add_child(best_label)
+	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	best_label.add_theme_font_size_override("font_size", 12)
+	best_label.modulate = Color(0.70, 0.84, 0.96)
+	left_meta.add_child(best_label)
+
+	# Right column: Rudraksha pill + Bag name
+	var right_col := VBoxContainer.new()
+	right_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right_col.add_theme_constant_override("separation", 3)
+	info_strip.add_child(right_col)
+
+	var rud_pill := PanelContainer.new()
+	rud_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
+	rud_pill.add_theme_stylebox_override("panel", _make_pill_style(YELLOW_ACCENT))
+	right_col.add_child(rud_pill)
 
 	var menu_rud_row := HBoxContainer.new()
 	menu_rud_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	menu_rud_row.add_theme_constant_override("separation", 6)
-	info_vbox.add_child(menu_rud_row)
+	menu_rud_row.add_theme_constant_override("separation", 5)
+	rud_pill.add_child(menu_rud_row)
 
 	var gear_cat_m = load("res://scripts/gear_catalog.gd")
 	var menu_rud_icon := TextureRect.new()
 	menu_rud_icon.texture = gear_cat_m.get_rudraksha_icon()
-	menu_rud_icon.custom_minimum_size = Vector2(20, 20)
+	menu_rud_icon.custom_minimum_size = Vector2(18, 18)
 	menu_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	menu_rud_row.add_child(menu_rud_icon)
 
 	menu_rudraksha_label = Label.new()
+	menu_rudraksha_label.add_theme_font_size_override("font_size", 12)
 	menu_rudraksha_label.modulate = YELLOW_ACCENT
 	menu_rud_row.add_child(menu_rudraksha_label)
+
+	menu_bag_label = Label.new()
+	menu_bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	menu_bag_label.add_theme_font_size_override("font_size", 12)
+	menu_bag_label.modulate = Color(0.76, 0.88, 1.0)
+	right_col.add_child(menu_bag_label)
 
 	menu_play_btn = Button.new()
 	menu_play_btn.text = "PLAY LEVEL %d" % selected_level
@@ -534,7 +656,7 @@ func _build_ui() -> void:
 	lvl_title.text = "SELECT CHAPTER & LEVEL"
 	lvl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lvl_title.add_theme_font_size_override("font_size", 26)
-	lvl_title.modulate = YELLOW_ACCENT
+	lvl_title.modulate = accent_color
 	lvl_vbox.add_child(lvl_title)
 
 	# 5 Nepali City Chapter tabs
@@ -587,7 +709,7 @@ func _build_ui() -> void:
 	store_title.text = "BASE CAMP STORE"
 	store_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	store_title.add_theme_font_size_override("font_size", 28)
-	store_title.modulate = YELLOW_ACCENT
+	store_title.modulate = accent_color
 	store_vbox.add_child(store_title)
 
 	var store_rud_row := HBoxContainer.new()
@@ -642,15 +764,15 @@ func _build_ui() -> void:
 	# FLAGS TAB (scrollable grid for all 48 Asian countries!)
 	flags_container = VBoxContainer.new()
 	store_vbox.add_child(flags_container)
-	var flag_scroll := ScrollContainer.new()
-	flag_scroll.custom_minimum_size = Vector2(560, 320)
-	flag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	flags_container.add_child(flag_scroll)
+	_flag_scroll = ScrollContainer.new()
+	_flag_scroll.custom_minimum_size = Vector2(560, 320)
+	_flag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	flags_container.add_child(_flag_scroll)
 	var flag_grid := GridContainer.new()
 	flag_grid.columns = 4
 	flag_grid.add_theme_constant_override("h_separation", 10)
 	flag_grid.add_theme_constant_override("v_separation", 10)
-	flag_scroll.add_child(flag_grid)
+	_flag_scroll.add_child(flag_grid)
 
 	for fid in flag_lib.FLAG_ORDER:
 		var card := VBoxContainer.new()
@@ -681,7 +803,7 @@ func _build_ui() -> void:
 	bags_container.add_child(preview_vbox)
 
 	var preview_frame := PanelContainer.new()
-	preview_frame.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.12, 0.19, 1.0), YELLOW_ACCENT))
+	preview_frame.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.12, 0.19, 1.0), accent_color))
 	preview_vbox.add_child(preview_frame)
 
 	var vp_container := SubViewportContainer.new()
@@ -700,7 +822,7 @@ func _build_ui() -> void:
 
 	bag_preview_title = Label.new()
 	bag_preview_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bag_preview_title.modulate = YELLOW_ACCENT
+	bag_preview_title.modulate = accent_color
 	preview_vbox.add_child(bag_preview_title)
 
 	var drag_hint := Label.new()
@@ -789,7 +911,7 @@ func _build_ui() -> void:
 	hud_card.add_child(hud_vbox)
 
 	hud_name_label = Label.new()
-	hud_name_label.modulate = YELLOW_ACCENT
+	hud_name_label.modulate = accent_color
 	hud_vbox.add_child(hud_name_label)
 
 	hud_level_label = Label.new()
@@ -829,7 +951,7 @@ func _build_ui() -> void:
 	pause_title.text = "PAUSED"
 	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_title.add_theme_font_size_override("font_size", 26)
-	pause_title.modulate = YELLOW_ACCENT
+	pause_title.modulate = accent_color
 	pause_vbox.add_child(pause_title)
 
 	var resume_btn := Button.new()
@@ -871,7 +993,7 @@ func _build_ui() -> void:
 	finish_title_label.text = "CONGRATULATIONS!"
 	finish_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	finish_title_label.add_theme_font_size_override("font_size", 30)
-	finish_title_label.modulate = YELLOW_ACCENT
+	finish_title_label.modulate = accent_color
 	fin_vbox.add_child(finish_title_label)
 
 	finish_sub_label = Label.new()
@@ -934,17 +1056,27 @@ func _build_ui() -> void:
 	add_child(settings_gear_btn)
 
 	# --- SETTINGS & PROFILE PANEL ---
-	settings_panel = _make_centered_panel(440)
-	var set_vbox := VBoxContainer.new()
-	set_vbox.add_theme_constant_override("separation", 10)
-	settings_panel.add_child(set_vbox)
+	settings_panel = _make_centered_panel(460)
+	var set_outer_vbox := VBoxContainer.new()
+	set_outer_vbox.add_theme_constant_override("separation", 10)
+	settings_panel.add_child(set_outer_vbox)
 
 	var set_title := Label.new()
 	set_title.text = "SETTINGS & PROFILE"
 	set_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	set_title.add_theme_font_size_override("font_size", 26)
-	set_title.modulate = YELLOW_ACCENT
-	set_vbox.add_child(set_title)
+	set_title.modulate = accent_color
+	set_outer_vbox.add_child(set_title)
+
+	_settings_scroll = ScrollContainer.new()
+	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_settings_scroll.custom_minimum_size = Vector2(0, 340)
+	set_outer_vbox.add_child(_settings_scroll)
+
+	var set_vbox := VBoxContainer.new()
+	set_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	set_vbox.add_theme_constant_override("separation", 10)
+	_settings_scroll.add_child(set_vbox)
 
 	var prof_lbl := Label.new()
 	prof_lbl.text = "Climber Profile Name:"
@@ -981,40 +1113,50 @@ func _build_ui() -> void:
 	settings_sens_slider.value_changed.connect(_on_sens_slider_changed)
 	set_vbox.add_child(settings_sens_slider)
 
+	var toggle_grid := GridContainer.new()
+	toggle_grid.columns = 2
+	toggle_grid.add_theme_constant_override("h_separation", 8)
+	toggle_grid.add_theme_constant_override("v_separation", 8)
+	set_vbox.add_child(toggle_grid)
+
 	settings_mute_btn = Button.new()
 	settings_mute_btn.text = "Sound: ON"
+	settings_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_mute_btn.custom_minimum_size = Vector2(0, 38)
 	_style_button(settings_mute_btn, false)
 	settings_mute_btn.pressed.connect(func(): mute_toggled.emit())
-	set_vbox.add_child(settings_mute_btn)
+	toggle_grid.add_child(settings_mute_btn)
 
 	settings_touch_btn = Button.new()
-	settings_touch_btn.text = "Touch Controls: ON" if touch_enabled else "Touch Controls: OFF"
+	settings_touch_btn.text = "Touch: ON" if touch_enabled else "Touch: OFF"
+	settings_touch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_touch_btn.custom_minimum_size = Vector2(0, 38)
 	_style_button(settings_touch_btn, false)
 	settings_touch_btn.pressed.connect(_on_toggle_touch_controls)
-	set_vbox.add_child(settings_touch_btn)
+	toggle_grid.add_child(settings_touch_btn)
 
 	settings_quality_btn = Button.new()
 	settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
+	settings_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_quality_btn.custom_minimum_size = Vector2(0, 38)
 	_style_button(settings_quality_btn, false)
 	settings_quality_btn.pressed.connect(_on_cycle_quality)
-	set_vbox.add_child(settings_quality_btn)
+	toggle_grid.add_child(settings_quality_btn)
 
 	settings_auto_jump_btn = Button.new()
 	settings_auto_jump_btn.text = "Auto Jump: ON" if auto_jump_enabled else "Auto Jump: OFF"
+	settings_auto_jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_auto_jump_btn.custom_minimum_size = Vector2(0, 38)
 	_style_button(settings_auto_jump_btn, false)
 	settings_auto_jump_btn.pressed.connect(_on_toggle_auto_jump)
-	set_vbox.add_child(settings_auto_jump_btn)
+	toggle_grid.add_child(settings_auto_jump_btn)
 
 	var set_close := Button.new()
 	set_close.text = "Back"
 	set_close.custom_minimum_size = Vector2(0, 38)
 	_style_button(set_close, false)
 	set_close.pressed.connect(func(): ui_clicked.emit(); _close_overlay())
-	set_vbox.add_child(set_close)
+	set_outer_vbox.add_child(set_close)
 
 	# --- HELP / CONTROLS PANEL ---
 	help_panel = _make_centered_panel(470)
@@ -1026,7 +1168,7 @@ func _build_ui() -> void:
 	help_title.text = "HELP & CONTROLS"
 	help_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help_title.add_theme_font_size_override("font_size", 26)
-	help_title.modulate = YELLOW_ACCENT
+	help_title.modulate = accent_color
 	help_vbox.add_child(help_title)
 
 	var help_body := Label.new()
@@ -1064,7 +1206,7 @@ func _build_ui() -> void:
 	about_title.text = "ABOUT US"
 	about_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	about_title.add_theme_font_size_override("font_size", 26)
-	about_title.modulate = YELLOW_ACCENT
+	about_title.modulate = accent_color
 	about_vbox.add_child(about_title)
 
 	var about_body := Label.new()
@@ -1168,10 +1310,11 @@ func _refresh_level_ui() -> void:
 			btn.text = label_text
 			btn.icon = _icon_play if g_num == selected_level else null
 			btn.disabled = false
-			btn.add_theme_color_override("font_color", YELLOW_ACCENT if g_num == selected_level else Color(0.92, 0.95, 0.99))
+			_style_button(btn, g_num == selected_level)
 		else:
 			btn.text = "[LOCKED] %s" % label_text
 			btn.icon = null
+			_style_button(btn, false)
 			btn.disabled = true
 
 
@@ -1199,6 +1342,7 @@ func _refresh_flag_ui() -> void:
 	var fname: String = str(flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"))
 	if menu_flag_preview:
 		menu_flag_preview.texture = flag_lib.get_flag_texture(selected_flag_id)
+		menu_flag_preview.tooltip_text = "Flag: %s" % fname
 	if menu_flag_label:
 		menu_flag_label.text = "Flag: %s" % fname
 	for fid in store_buttons.keys():
@@ -1208,7 +1352,6 @@ func _refresh_flag_ui() -> void:
 			btn.text = label_name
 			if fid == selected_flag_id:
 				btn.icon = _icon_check
-				btn.add_theme_color_override("font_color", YELLOW_ACCENT)
 				_style_button(btn, true)
 			else:
 				btn.icon = null
@@ -1224,7 +1367,7 @@ func _refresh_bag_ui() -> void:
 	var gear = load("res://scripts/gear_catalog.gd")
 	var bname: String = str(flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"))
 	if menu_bag_label:
-		menu_bag_label.text = "•  Bag: %s" % bname
+		menu_bag_label.text = "Bag: %s" % bname
 	if bag_preview_title:
 		bag_preview_title.text = "%s Pack" % bname
 	if bag_preview_body_mat:
@@ -1389,6 +1532,8 @@ func _hide_all() -> void:
 		help_panel.visible = false
 	if about_panel:
 		about_panel.visible = false
+	if settings_gear_btn:
+		settings_gear_btn.visible = false
 
 
 func show_settings() -> void:
@@ -1439,52 +1584,84 @@ func _on_sens_slider_changed(val: float) -> void:
 	sensitivity_changed.emit(mouse_sens)
 
 
+func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var denom: float = ab.length_squared()
+	if denom <= 0.0001:
+		return p.distance_to(a)
+	var t: float = clamp((p - a).dot(ab) / denom, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
 func _create_gear_icon() -> ImageTexture:
-	# Clean procedural 32x32 gear icon (zero font/emoji dependency on web!)
-	var size: int = 32
+	# Smooth anti-aliased procedural 48x48 gear icon (zero font/emoji dependency on web!)
+	var size: int = 48
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var c := Vector2(15.5, 15.5)
-	var fg := YELLOW_ACCENT
+	var c := Vector2(float(size - 1) * 0.5, float(size - 1) * 0.5)
+	var fg := Color(0.92, 0.95, 0.99)
 	for y in range(size):
 		for x in range(size):
 			var p := Vector2(float(x), float(y)) - c
 			var r: float = p.length()
 			var ang: float = atan2(p.y, p.x)
-			var tooth: float = 1.0 if cos(ang * 8.0) > 0.2 else 0.0
-			var outer_r: float = 10.6 + tooth * 3.2
-			var inner_r: float = 5.0
-			if r <= outer_r and r >= inner_r:
-				img.set_pixel(x, y, fg)
+			# Smooth rounded gear tooth profile
+			var tooth: float = clamp((cos(ang * 8.0) - 0.15) * 2.2, 0.0, 1.0)
+			var outer_r: float = 15.6 + tooth * 4.8
+			var inner_r: float = 7.4
+			var outer_a: float = clamp(outer_r - r + 0.5, 0.0, 1.0)
+			var inner_a: float = clamp(r - inner_r + 0.5, 0.0, 1.0)
+			var alpha: float = outer_a * inner_a
+			if alpha > 0.004:
+				img.set_pixel(x, y, Color(fg.r, fg.g, fg.b, alpha))
 	return ImageTexture.create_from_image(img)
 
 
 func _create_check_icon() -> ImageTexture:
-	var size: int = 24
+	# Smooth anti-aliased 32x32 checkmark icon (dark tint for crisp contrast on primary accent buttons)
+	var size: int = 32
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var fg := YELLOW_ACCENT
+	var fg := DARK_TEXT
+	var a := Vector2(6.5, 16.5)
+	var b := Vector2(12.8, 23.0)
+	var c := Vector2(25.5, 9.2)
+	var half_w: float = 2.3
 	for y in range(size):
 		for x in range(size):
-			var d1: float = abs((float(y) - 12.0) - (float(x) - 4.0) * 1.05)
-			var in1: bool = (x >= 4 and x <= 10 and d1 <= 1.7)
-			var d2: float = abs((float(y) - 18.0) + (float(x) - 9.0) * 1.05)
-			var in2: bool = (x >= 9 and x <= 20 and d2 <= 1.7)
-			if in1 or in2:
-				img.set_pixel(x, y, fg)
+			var p := Vector2(float(x), float(y))
+			var d: float = min(_dist_to_segment(p, a, b), _dist_to_segment(p, b, c))
+			var alpha: float = clamp(half_w - d + 0.6, 0.0, 1.0)
+			if alpha > 0.004:
+				img.set_pixel(x, y, Color(fg.r, fg.g, fg.b, alpha))
 	return ImageTexture.create_from_image(img)
 
 
 func _create_play_icon() -> ImageTexture:
-	var size: int = 24
+	# Smooth anti-aliased 32x32 right-facing play triangle (dark tint for crisp contrast on primary accent buttons)
+	var size: int = 32
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var fg := YELLOW_ACCENT
-	for y in range(4, 20):
-		var span: float = 1.0 - abs(float(y) - 11.5) / 8.0
-		var max_x: int = 6 + int(span * 12.0)
-		for x in range(6, max_x):
-			img.set_pixel(x, y, fg)
+	var fg := DARK_TEXT
+	var p0 := Vector2(9.0, 6.5)
+	var p1 := Vector2(24.5, 15.5)
+	var p2 := Vector2(9.0, 24.5)
+	for y in range(size):
+		for x in range(size):
+			var p := Vector2(float(x), float(y))
+			var d0: float = _dist_to_segment(p, p0, p1)
+			var d1: float = _dist_to_segment(p, p1, p2)
+			var d2: float = _dist_to_segment(p, p2, p0)
+			var edge_d: float = min(d0, min(d1, d2))
+			# Half-space inside test for clockwise/CCW triangle
+			var s0: float = (p1.x - p0.x) * (p.y - p0.y) - (p1.y - p0.y) * (p.x - p0.x)
+			var s1: float = (p2.x - p1.x) * (p.y - p1.y) - (p2.y - p1.y) * (p.x - p1.x)
+			var s2: float = (p0.x - p2.x) * (p.y - p2.y) - (p0.y - p2.y) * (p.x - p2.x)
+			var inside: bool = (s0 >= 0.0 and s1 >= 0.0 and s2 >= 0.0)
+			var signed_d: float = edge_d if inside else -edge_d
+			var alpha: float = clamp(signed_d + 0.65, 0.0, 1.0)
+			if alpha > 0.004:
+				img.set_pixel(x, y, Color(fg.r, fg.g, fg.b, alpha))
 	return ImageTexture.create_from_image(img)
 
 
@@ -1646,7 +1823,7 @@ func _on_toggle_touch_controls() -> void:
 	if touch_controls_root:
 		touch_controls_root.visible = touch_enabled
 	if settings_touch_btn:
-		settings_touch_btn.text = "Touch Controls: ON" if touch_enabled else "Touch Controls: OFF"
+		settings_touch_btn.text = "Touch: ON" if touch_enabled else "Touch: OFF"
 	if not touch_enabled:
 		_reset_joystick()
 		touch_sprint_changed.emit(false)
@@ -1710,12 +1887,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func show_help() -> void:
 	_hide_all()
 	help_panel.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 	call_deferred("_focus_first", help_panel)
 
 
 func show_about() -> void:
 	_hide_all()
 	about_panel.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 	call_deferred("_focus_first", about_panel)
 
 
@@ -1745,6 +1926,8 @@ func show_menu() -> void:
 	else:
 		best_label.text = "Best Time: --:--"
 	menu_panel.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 	if menu_play_btn:
 		menu_play_btn.call_deferred("grab_focus")
 
@@ -1753,6 +1936,8 @@ func show_levels() -> void:
 	_hide_all()
 	_refresh_level_ui()
 	level_panel.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 	call_deferred("_focus_first", level_panel)
 
 
@@ -1775,11 +1960,15 @@ func show_hud(level_num: int) -> void:
 		var cfg: Dictionary = chapters_lib.get_level_config(level_num)
 		hud_level_label.text = "%s  •  L%d/5" % [cfg["chapter_city"], int(cfg["level_in_chapter"])]
 	hud_root.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 
 
 func show_pause() -> void:
 	_hide_all()
 	pause_panel.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 	call_deferred("_focus_first", pause_panel)
 
 
@@ -1792,6 +1981,8 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 		finish_next_btn.visible = true
 		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 		finish_panel.visible = true
+		if settings_gear_btn:
+			settings_gear_btn.visible = true
 		call_deferred("_focus_first", finish_panel)
 		return
 	unlock_next_level(level_num)
@@ -1823,6 +2014,8 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 		finish_next_btn.visible = true
 		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 	finish_panel.visible = true
+	if settings_gear_btn:
+		settings_gear_btn.visible = true
 	call_deferred("_focus_first", finish_panel)
 
 

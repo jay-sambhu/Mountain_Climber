@@ -14,6 +14,10 @@ var hazard_node: Node3D
 var base_pos: Vector3 = Vector3.ZERO
 
 
+func _ready() -> void:
+	add_to_group("obstacles")
+
+
 func setup_slider(radius: float, rock_mat: Material, accent_mat: Material, p_speed: float, p_range: float, p_phase: float) -> void:
 	obstacle_type = ObstacleType.SLIDER
 	speed = p_speed

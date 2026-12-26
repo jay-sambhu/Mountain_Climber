@@ -54,6 +54,7 @@ var auto_jump_enabled: bool = false
 var coyote_timer: float = 0.0
 var jump_buffer_timer: float = 0.0
 var auto_jump_cooldown: float = 0.0
+var _mouse_drag_looking: bool = false
 
 
 func _ready() -> void:
@@ -238,15 +239,26 @@ func set_glove_skin(glove_id: String) -> void:
 		right_glove.material_override = gmat
 
 
+func _clear_input_state() -> void:
+	coyote_timer = 0.0
+	jump_buffer_timer = 0.0
+	auto_jump_cooldown = 0.0
+	touch_move = Vector2.ZERO
+	touch_sprint = false
+	touch_jump_queued = false
+	_mouse_drag_looking = false
+
+
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	if enabled:
-		if not OS.has_feature("web"):
+		if not OS.has_feature("web") and not DisplayServer.is_touchscreen_available():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		velocity.x = 0.0
 		velocity.z = 0.0
+		_clear_input_state()
 
 
 func set_checkpoint(pos: Vector3) -> void:
@@ -279,6 +291,7 @@ func reset_to_start(start_pos: Vector3) -> void:
 	spawn_position = start_pos
 	dynamic_fall_y = spawn_position.y + fall_y
 	velocity = Vector3.ZERO
+	_clear_input_state()
 	global_position = start_pos
 	camera_pivot.rotation = Vector3.ZERO
 	pitch = -0.28
@@ -313,10 +326,13 @@ func _reset_limb_poses() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
-	if event is InputEventMouseButton and event.pressed:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseButton:
+		if OS.has_feature("web") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
+				_mouse_drag_looking = event.pressed
+		elif event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not DisplayServer.is_touchscreen_available():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or _mouse_drag_looking):
 		rotate_camera_by(event.relative.x, event.relative.y)
 	elif event is InputEventScreenDrag:
 		rotate_camera_by(event.relative.x * 1.6, event.relative.y * 1.6)
@@ -408,7 +424,7 @@ func _physics_process(delta: float) -> void:
 				auto_jump_cooldown = 0.35
 				coyote_timer = 0.0
 				jumped.emit()
-			else:
+			elif _can_stair_step(direction):
 				velocity.y = max(velocity.y, 4.6 if is_sprinting else 3.8)
 		var target_yaw: float = atan2(-direction.x, -direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, target_yaw, min(1.0, 12.0 * delta))
@@ -510,7 +526,24 @@ func _animate_character(delta: float, horizontal_speed: float) -> void:
 		model.position.y = lerp(model.position.y, 0.0, 10.0 * delta)
 
 
+func _can_stair_step(dir: Vector3) -> bool:
+	if velocity.y < -1.0:
+		return false
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var forward: Vector3 = dir.normalized()
+	var low_from: Vector3 = global_position + Vector3(0.0, -0.35, 0.0)
+	var high_from: Vector3 = global_position + Vector3(0.0, 0.25, 0.0)
+	var reach: float = 0.75
+	var exclude: Array[RID] = [get_rid()]
+	var low_q := PhysicsRayQueryParameters3D.create(low_from, low_from + forward * reach, collision_mask, exclude)
+	var high_q := PhysicsRayQueryParameters3D.create(high_from, high_from + forward * reach, collision_mask, exclude)
+	var low_hit: Dictionary = space_state.intersect_ray(low_q)
+	var high_hit: Dictionary = space_state.intersect_ray(high_q)
+	return not low_hit.is_empty() and high_hit.is_empty()
+
+
 func respawn() -> void:
 	velocity = Vector3.ZERO
+	_clear_input_state()
 	global_position = spawn_position
 	fell_and_respawned.emit()
