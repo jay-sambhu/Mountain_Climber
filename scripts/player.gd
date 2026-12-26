@@ -14,22 +14,34 @@ signal stepped
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var model: Node3D = $Model
-@onready var left_arm: Node3D = $Model/LeftArmPivot
-@onready var right_arm: Node3D = $Model/RightArmPivot
-@onready var left_leg: Node3D = $Model/LeftLegPivot
-@onready var right_leg: Node3D = $Model/RightLegPivot
-@onready var left_glove: MeshInstance3D = $Model/LeftArmPivot/Glove
-@onready var right_glove: MeshInstance3D = $Model/RightArmPivot/Glove
-@onready var left_boot: MeshInstance3D = $Model/LeftLegPivot/Boot
-@onready var right_boot: MeshInstance3D = $Model/RightLegPivot/Boot
-@onready var left_sole: MeshInstance3D = $Model/LeftLegPivot/Sole
-@onready var right_sole: MeshInstance3D = $Model/RightLegPivot/Sole
-@onready var backpack: MeshInstance3D = $Model/Backpack
+@onready var climber_model: Node3D = $Model/ClimberModel
+
+var torso: Node3D
+var backpack: Node3D
+var backpack_body: MeshInstance3D
+var head: Node3D
+var left_arm: Node3D
+var right_arm: Node3D
+var left_leg: Node3D
+var right_leg: Node3D
+var left_glove: MeshInstance3D
+var right_glove: MeshInstance3D
+var left_boot: MeshInstance3D
+var right_boot: MeshInstance3D
+var left_boot_toe: MeshInstance3D
+var right_boot_toe: MeshInstance3D
+var left_sole: MeshInstance3D
+var right_sole: MeshInstance3D
+
+var torso_base_pos: Vector3 = Vector3.ZERO
+var head_base_pos: Vector3 = Vector3.ZERO
+var backpack_base_pos: Vector3 = Vector3.ZERO
 
 var bag_patch: MeshInstance3D
 var spawn_position: Vector3
 var pitch: float = -0.28
 var walk_time: float = 0.0
+var idle_time: float = 0.0
 var step_timer: float = 0.0
 var controls_enabled: bool = false
 var celebrating: bool = false
@@ -48,10 +60,40 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(54.0)
 	floor_snap_length = 0.35
 	_ensure_extra_controls()
+	_bind_character_nodes()
 	spawn_position = global_position
 	dynamic_fall_y = spawn_position.y + fall_y
 	spring_arm.rotation.x = pitch
 	_setup_bag_patch()
+
+
+func _bind_character_nodes() -> void:
+	if climber_model == null:
+		return
+	torso = climber_model.find_child("Torso", true, false) as Node3D
+	backpack = climber_model.find_child("Backpack", true, false) as Node3D
+	backpack_body = climber_model.find_child("Backpack_0", true, false) as MeshInstance3D
+	head = climber_model.find_child("Head", true, false) as Node3D
+	left_arm = climber_model.find_child("LeftArm", true, false) as Node3D
+	right_arm = climber_model.find_child("RightArm", true, false) as Node3D
+	left_leg = climber_model.find_child("LeftLeg", true, false) as Node3D
+	right_leg = climber_model.find_child("RightLeg", true, false) as Node3D
+
+	left_glove = climber_model.find_child("LeftArm_2", true, false) as MeshInstance3D
+	right_glove = climber_model.find_child("RightArm_2", true, false) as MeshInstance3D
+	left_boot = climber_model.find_child("LeftLeg_2", true, false) as MeshInstance3D
+	left_boot_toe = climber_model.find_child("LeftLeg_3", true, false) as MeshInstance3D
+	right_boot = climber_model.find_child("RightLeg_2", true, false) as MeshInstance3D
+	right_boot_toe = climber_model.find_child("RightLeg_3", true, false) as MeshInstance3D
+	left_sole = climber_model.find_child("LeftLeg_4", true, false) as MeshInstance3D
+	right_sole = climber_model.find_child("RightLeg_4", true, false) as MeshInstance3D
+
+	if torso != null:
+		torso_base_pos = torso.position
+	if head != null:
+		head_base_pos = head.position
+	if backpack != null:
+		backpack_base_pos = backpack.position
 
 
 func _ensure_extra_controls() -> void:
@@ -111,14 +153,18 @@ func rotate_camera_by(dx: float, dy: float) -> void:
 
 
 func _setup_bag_patch() -> void:
-	if backpack == null:
+	if backpack_body == null:
 		return
 	bag_patch = MeshInstance3D.new()
+	bag_patch.name = "FlagPatch"
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.32, 0.24)
+	quad.size = Vector2(0.30, 0.22)
 	bag_patch.mesh = quad
-	bag_patch.position = Vector3(0.0, 0.02, 0.095)
-	backpack.add_child(bag_patch)
+	bag_patch.position = Vector3(0.0, -0.02, -0.188)
+	# Face -Z in GLB local space so after ClimberModel's 180 deg Y rotation
+	# the flag faces straight at the third-person camera without mirroring.
+	bag_patch.rotation.y = PI
+	backpack_body.add_child(bag_patch)
 	set_bag_skin("nepal")
 
 
@@ -133,11 +179,11 @@ func set_bag_skin(bag_id: String) -> void:
 	if bag_patch != null:
 		bag_patch.material_override = mat
 	# Tint backpack body with matching subtle country accent
-	if backpack != null:
+	if backpack_body != null:
 		var bmat := StandardMaterial3D.new()
 		bmat.albedo_color = flag_lib.get_pack_tint(bag_id)
 		bmat.roughness = 0.82
-		backpack.material_override = bmat
+		backpack_body.material_override = bmat
 
 
 func set_boot_skin(boot_id: String) -> void:
@@ -149,14 +195,12 @@ func set_boot_skin(boot_id: String) -> void:
 	var smat := StandardMaterial3D.new()
 	smat.albedo_color = info["sole"]
 	smat.roughness = 0.90
-	if left_boot:
-		left_boot.material_override = bmat
-	if right_boot:
-		right_boot.material_override = bmat
-	if left_sole:
-		left_sole.material_override = smat
-	if right_sole:
-		right_sole.material_override = smat
+	for boot_mesh in [left_boot, left_boot_toe, right_boot, right_boot_toe]:
+		if boot_mesh != null:
+			boot_mesh.material_override = bmat
+	for sole_mesh in [left_sole, right_sole]:
+		if sole_mesh != null:
+			sole_mesh.material_override = smat
 
 
 func set_glove_skin(glove_id: String) -> void:
@@ -165,9 +209,9 @@ func set_glove_skin(glove_id: String) -> void:
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = info["color"]
 	gmat.roughness = 0.86
-	if left_glove:
+	if left_glove != null:
 		left_glove.material_override = gmat
-	if right_glove:
+	if right_glove != null:
 		right_glove.material_override = gmat
 
 
@@ -219,6 +263,28 @@ func reset_to_start(start_pos: Vector3) -> void:
 	model.rotation = Vector3.ZERO
 	model.position.y = 0.0
 	walk_time = 0.0
+	idle_time = 0.0
+	_reset_limb_poses()
+
+
+func _reset_limb_poses() -> void:
+	if left_arm != null:
+		left_arm.rotation = Vector3.ZERO
+	if right_arm != null:
+		right_arm.rotation = Vector3.ZERO
+	if left_leg != null:
+		left_leg.rotation = Vector3.ZERO
+	if right_leg != null:
+		right_leg.rotation = Vector3.ZERO
+	if torso != null:
+		torso.rotation = Vector3.ZERO
+		torso.position = torso_base_pos
+	if head != null:
+		head.rotation = Vector3.ZERO
+		head.position = head_base_pos
+	if backpack != null:
+		backpack.rotation = Vector3.ZERO
+		backpack.position = backpack_base_pos
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -240,13 +306,27 @@ func _physics_process(delta: float) -> void:
 		camera_pivot.rotate_y(delta * 0.52)
 		pitch = lerp(pitch, deg_to_rad(-18.0), 3.0 * delta)
 		spring_arm.rotation.x = pitch
-		# Happy celebration pose: arms raised & gentle bounce
-		var wave: float = sin(celebrate_time * 5.0) * 0.28
-		left_arm.rotation.x = lerp(left_arm.rotation.x, -2.65 + wave, 8.0 * delta)
-		right_arm.rotation.x = lerp(right_arm.rotation.x, -2.65 - wave, 8.0 * delta)
-		left_leg.rotation.x = lerp(left_leg.rotation.x, 0.0, 8.0 * delta)
-		right_leg.rotation.x = lerp(right_leg.rotation.x, 0.0, 8.0 * delta)
-		model.position.y = abs(sin(celebrate_time * 4.2)) * 0.24
+		# Happy celebration pose: arms raised & gentle bounce (GLB faces +Z so negative X swings forward/up)
+		var wave: float = sin(celebrate_time * 5.2) * 0.26
+		var bounce: float = abs(sin(celebrate_time * 4.4))
+		if left_arm != null:
+			left_arm.rotation.x = lerp(left_arm.rotation.x, -2.68 + wave, 8.0 * delta)
+			left_arm.rotation.z = lerp(left_arm.rotation.z, 0.22 + wave * 0.25, 8.0 * delta)
+		if right_arm != null:
+			right_arm.rotation.x = lerp(right_arm.rotation.x, -2.68 - wave, 8.0 * delta)
+			right_arm.rotation.z = lerp(right_arm.rotation.z, -0.22 + wave * 0.25, 8.0 * delta)
+		if left_leg != null:
+			left_leg.rotation.x = lerp(left_leg.rotation.x, -0.10 * bounce, 8.0 * delta)
+		if right_leg != null:
+			right_leg.rotation.x = lerp(right_leg.rotation.x, 0.10 * bounce, 8.0 * delta)
+		if torso != null:
+			torso.rotation.x = lerp(torso.rotation.x, -0.04, 6.0 * delta)
+		if backpack != null:
+			backpack.rotation.x = lerp(backpack.rotation.x, -0.04, 6.0 * delta)
+		if head != null:
+			head.rotation.y = lerp(head.rotation.y, sin(celebrate_time * 2.2) * 0.18, 6.0 * delta)
+			head.rotation.x = lerp(head.rotation.x, -0.08, 6.0 * delta)
+		model.position.y = bounce * 0.24
 		return
 
 	if not controls_enabled:
@@ -320,34 +400,90 @@ func _physics_process(delta: float) -> void:
 
 
 func _animate_character(delta: float, horizontal_speed: float) -> void:
+	# GLB faces +Z locally: for hanging limbs (-Y), negative rotation.x swings forward (+Z).
+	# For upright torso/head (+Y), positive rotation.x leans forward (+Z).
 	if not is_on_floor() and controls_enabled:
-		# Simple airborne jump pose
-		left_leg.rotation.x = lerp(left_leg.rotation.x, 0.45, 10.0 * delta)
-		right_leg.rotation.x = lerp(right_leg.rotation.x, -0.35, 10.0 * delta)
-		left_arm.rotation.x = lerp(left_arm.rotation.x, -0.9, 10.0 * delta)
-		right_arm.rotation.x = lerp(right_arm.rotation.x, -0.7, 10.0 * delta)
+		# Airborne jump pose
+		if left_leg != null:
+			left_leg.rotation.x = lerp(left_leg.rotation.x, -0.45, 10.0 * delta)
+		if right_leg != null:
+			right_leg.rotation.x = lerp(right_leg.rotation.x, 0.35, 10.0 * delta)
+		if left_arm != null:
+			left_arm.rotation.x = lerp(left_arm.rotation.x, -0.92, 10.0 * delta)
+			left_arm.rotation.z = lerp(left_arm.rotation.z, 0.14, 10.0 * delta)
+		if right_arm != null:
+			right_arm.rotation.x = lerp(right_arm.rotation.x, -0.74, 10.0 * delta)
+			right_arm.rotation.z = lerp(right_arm.rotation.z, -0.14, 10.0 * delta)
+		if torso != null:
+			torso.rotation.x = lerp(torso.rotation.x, 0.08, 8.0 * delta)
+			torso.position.y = lerp(torso.position.y, torso_base_pos.y, 10.0 * delta)
+		if backpack != null:
+			backpack.rotation.x = lerp(backpack.rotation.x, 0.08, 8.0 * delta)
+			backpack.position.y = lerp(backpack.position.y, backpack_base_pos.y, 10.0 * delta)
+		if head != null:
+			head.rotation.x = lerp(head.rotation.x, -0.06, 8.0 * delta)
+			head.rotation.y = lerp(head.rotation.y, 0.0, 8.0 * delta)
+			head.position.y = lerp(head.position.y, head_base_pos.y, 10.0 * delta)
 		model.position.y = lerp(model.position.y, 0.0, 10.0 * delta)
 	elif horizontal_speed > 0.25:
-		# Walking / running swing animation
+		# Smooth walking / sprinting stride
+		var sprint_ratio: float = clamp((horizontal_speed - move_speed) / max(0.01, sprint_speed - move_speed), 0.0, 1.0)
 		walk_time += delta * (horizontal_speed * 1.85)
-		var swing: float = sin(walk_time) * 0.72
-		left_leg.rotation.x = swing
-		right_leg.rotation.x = -swing
-		left_arm.rotation.x = -swing * 0.85
-		right_arm.rotation.x = swing * 0.85
-		model.position.y = abs(sin(walk_time)) * 0.06
+		var swing_amp: float = lerp(0.68, 0.86, sprint_ratio)
+		var swing: float = sin(walk_time) * swing_amp
+		var lean: float = lerp(0.04, 0.11, sprint_ratio)
+		var bob: float = abs(sin(walk_time)) * lerp(0.055, 0.08, sprint_ratio)
+		if left_leg != null:
+			left_leg.rotation.x = lerp(left_leg.rotation.x, -swing, 16.0 * delta)
+		if right_leg != null:
+			right_leg.rotation.x = lerp(right_leg.rotation.x, swing, 16.0 * delta)
+		if left_arm != null:
+			left_arm.rotation.x = lerp(left_arm.rotation.x, swing * 0.85, 16.0 * delta)
+			left_arm.rotation.z = lerp(left_arm.rotation.z, 0.06, 10.0 * delta)
+		if right_arm != null:
+			right_arm.rotation.x = lerp(right_arm.rotation.x, -swing * 0.85, 16.0 * delta)
+			right_arm.rotation.z = lerp(right_arm.rotation.z, -0.06, 10.0 * delta)
+		if torso != null:
+			torso.rotation.x = lerp(torso.rotation.x, lean, 10.0 * delta)
+			torso.position.y = lerp(torso.position.y, torso_base_pos.y, 10.0 * delta)
+		if backpack != null:
+			backpack.rotation.x = lerp(backpack.rotation.x, lean * 0.85, 10.0 * delta)
+			backpack.position.y = lerp(backpack.position.y, backpack_base_pos.y + sin(walk_time * 2.0) * 0.012, 12.0 * delta)
+		if head != null:
+			head.rotation.x = lerp(head.rotation.x, -lean * 0.35 + sin(walk_time * 2.0) * 0.025, 10.0 * delta)
+			head.rotation.y = lerp(head.rotation.y, sin(walk_time) * 0.05, 8.0 * delta)
+			head.position.y = lerp(head.position.y, head_base_pos.y, 10.0 * delta)
+		model.position.y = lerp(model.position.y, bob, 14.0 * delta)
 		step_timer -= delta
 		if step_timer <= 0.0:
-			step_timer = 0.34
+			step_timer = lerp(0.36, 0.25, sprint_ratio)
 			stepped.emit()
 	else:
-		# Smooth return to idle pose
+		# Smooth idle pose with subtle breathing and head look
 		walk_time = 0.0
 		step_timer = 0.08
-		left_leg.rotation.x = lerp(left_leg.rotation.x, 0.0, 10.0 * delta)
-		right_leg.rotation.x = lerp(right_leg.rotation.x, 0.0, 10.0 * delta)
-		left_arm.rotation.x = lerp(left_arm.rotation.x, 0.0, 10.0 * delta)
-		right_arm.rotation.x = lerp(right_arm.rotation.x, 0.0, 10.0 * delta)
+		idle_time += delta
+		var breath: float = sin(idle_time * 2.1)
+		if left_leg != null:
+			left_leg.rotation.x = lerp(left_leg.rotation.x, 0.0, 10.0 * delta)
+		if right_leg != null:
+			right_leg.rotation.x = lerp(right_leg.rotation.x, 0.0, 10.0 * delta)
+		if left_arm != null:
+			left_arm.rotation.x = lerp(left_arm.rotation.x, breath * 0.025, 8.0 * delta)
+			left_arm.rotation.z = lerp(left_arm.rotation.z, 0.02 + breath * 0.015, 8.0 * delta)
+		if right_arm != null:
+			right_arm.rotation.x = lerp(right_arm.rotation.x, -breath * 0.025, 8.0 * delta)
+			right_arm.rotation.z = lerp(right_arm.rotation.z, -0.02 - breath * 0.015, 8.0 * delta)
+		if torso != null:
+			torso.rotation.x = lerp(torso.rotation.x, 0.0, 8.0 * delta)
+			torso.position.y = torso_base_pos.y + breath * 0.008
+		if backpack != null:
+			backpack.rotation.x = lerp(backpack.rotation.x, 0.0, 8.0 * delta)
+			backpack.position.y = backpack_base_pos.y + breath * 0.007
+		if head != null:
+			head.rotation.x = lerp(head.rotation.x, breath * 0.02, 8.0 * delta)
+			head.rotation.y = lerp(head.rotation.y, sin(idle_time * 0.75) * 0.06, 6.0 * delta)
+			head.position.y = head_base_pos.y + breath * 0.008
 		model.position.y = lerp(model.position.y, 0.0, 10.0 * delta)
 
 

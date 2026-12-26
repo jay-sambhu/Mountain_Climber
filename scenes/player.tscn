@@ -1,77 +1,11 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player_script"]
+[ext_resource type="PackedScene" path="res://assets/climber_3d.glb" id="2_climber_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.36
 height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="Mat_jacket"]
-albedo_color = Color(0.92, 0.32, 0.2, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_torso"]
-material = SubResource("Mat_jacket")
-size = Vector3(0.52, 0.62, 0.3)
-
-[sub_resource type="StandardMaterial3D" id="Mat_pack"]
-albedo_color = Color(0.24, 0.45, 0.65, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_backpack"]
-material = SubResource("Mat_pack")
-size = Vector3(0.38, 0.44, 0.18)
-
-[sub_resource type="StandardMaterial3D" id="Mat_skin"]
-albedo_color = Color(0.95, 0.78, 0.62, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_head"]
-material = SubResource("Mat_skin")
-size = Vector3(0.42, 0.42, 0.42)
-
-[sub_resource type="StandardMaterial3D" id="Mat_beanie"]
-albedo_color = Color(0.15, 0.28, 0.45, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_beanie"]
-material = SubResource("Mat_beanie")
-size = Vector3(0.46, 0.16, 0.46)
-
-[sub_resource type="StandardMaterial3D" id="Mat_eye"]
-albedo_color = Color(0.1, 0.1, 0.12, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_eye"]
-material = SubResource("Mat_eye")
-size = Vector3(0.08, 0.08, 0.04)
-
-[sub_resource type="BoxMesh" id="Mesh_arm"]
-material = SubResource("Mat_jacket")
-size = Vector3(0.18, 0.54, 0.18)
-
-[sub_resource type="StandardMaterial3D" id="Mat_pants"]
-albedo_color = Color(0.22, 0.25, 0.32, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_leg"]
-material = SubResource("Mat_pants")
-size = Vector3(0.21, 0.64, 0.21)
-
-[sub_resource type="StandardMaterial3D" id="Mat_glove"]
-albedo_color = Color(0.14, 0.16, 0.2, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_glove"]
-material = SubResource("Mat_glove")
-size = Vector3(0.21, 0.16, 0.21)
-
-[sub_resource type="StandardMaterial3D" id="Mat_boot"]
-albedo_color = Color(0.36, 0.2, 0.1, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_boot"]
-material = SubResource("Mat_boot")
-size = Vector3(0.24, 0.16, 0.34)
-
-[sub_resource type="StandardMaterial3D" id="Mat_sole"]
-albedo_color = Color(0.12, 0.12, 0.14, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_sole"]
-material = SubResource("Mat_sole")
-size = Vector3(0.25, 0.05, 0.36)
 
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1_player_script")
@@ -81,81 +15,8 @@ shape = SubResource("CapsuleShape3D_player")
 
 [node name="Model" type="Node3D" parent="."]
 
-[node name="Torso" type="MeshInstance3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
-mesh = SubResource("Mesh_torso")
-
-[node name="Backpack" type="MeshInstance3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0.24)
-mesh = SubResource("Mesh_backpack")
-
-[node name="Head" type="MeshInstance3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
-mesh = SubResource("Mesh_head")
-
-[node name="Beanie" type="MeshInstance3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
-mesh = SubResource("Mesh_beanie")
-
-[node name="EyeLeft" type="MeshInstance3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.65, -0.22)
-mesh = SubResource("Mesh_eye")
-
-[node name="EyeRight" type="MeshInstance3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.65, -0.22)
-mesh = SubResource("Mesh_eye")
-
-[node name="LeftArmPivot" type="Node3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 0.34, 0)
-
-[node name="ArmMesh" type="MeshInstance3D" parent="Model/LeftArmPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
-mesh = SubResource("Mesh_arm")
-
-[node name="Glove" type="MeshInstance3D" parent="Model/LeftArmPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0)
-mesh = SubResource("Mesh_glove")
-
-[node name="RightArmPivot" type="Node3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.34, 0)
-
-[node name="ArmMesh" type="MeshInstance3D" parent="Model/RightArmPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
-mesh = SubResource("Mesh_arm")
-
-[node name="Glove" type="MeshInstance3D" parent="Model/RightArmPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0)
-mesh = SubResource("Mesh_glove")
-
-[node name="LeftLegPivot" type="Node3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, -0.25, 0)
-
-[node name="LegMesh" type="MeshInstance3D" parent="Model/LeftLegPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.32, 0)
-mesh = SubResource("Mesh_leg")
-
-[node name="Boot" type="MeshInstance3D" parent="Model/LeftLegPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.57, -0.06)
-mesh = SubResource("Mesh_boot")
-
-[node name="Sole" type="MeshInstance3D" parent="Model/LeftLegPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.65, -0.06)
-mesh = SubResource("Mesh_sole")
-
-[node name="RightLegPivot" type="Node3D" parent="Model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, -0.25, 0)
-
-[node name="LegMesh" type="MeshInstance3D" parent="Model/RightLegPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.32, 0)
-mesh = SubResource("Mesh_leg")
-
-[node name="Boot" type="MeshInstance3D" parent="Model/RightLegPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.57, -0.06)
-mesh = SubResource("Mesh_boot")
-
-[node name="Sole" type="MeshInstance3D" parent="Model/RightLegPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.65, -0.06)
-mesh = SubResource("Mesh_sole")
+[node name="ClimberModel" parent="Model" instance=ExtResource("2_climber_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, -0.9, 0)
 
 [node name="CameraPivot" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
