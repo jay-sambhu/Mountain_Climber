@@ -50,8 +50,11 @@ var mouse_sens: float = 0.003
 var quality_mode: String = "auto"
 var auto_jump_enabled: bool = false
 var selected_level: int = 1
+var selected_chapter: int = 1
 var unlocked_level: int = 1
 var _previous_screen: String = "menu"
+var chapter_buttons: Dictionary = {}
+var chapter_subtitle_label: Label
 
 var login_panel: PanelContainer
 var name_input: LineEdit
@@ -160,7 +163,7 @@ func get_selected_level() -> int:
 
 
 func unlock_next_level(completed_level: int) -> void:
-	if completed_level >= unlocked_level and unlocked_level < 5:
+	if completed_level >= unlocked_level and unlocked_level < 25:
 		unlocked_level = completed_level + 1
 		_save_profile()
 
@@ -194,7 +197,7 @@ func _load_profile() -> void:
 		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
 		quality_mode = str(cfg.get_value("player", "quality_mode", "auto"))
 		auto_jump_enabled = bool(cfg.get_value("player", "auto_jump", false))
-		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 5)
+		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 25)
 
 
 func _save_profile() -> void:
@@ -449,27 +452,51 @@ func _build_ui() -> void:
 	controls_hint.modulate = Color(0.75, 0.80, 0.88)
 	menu_vbox.add_child(controls_hint)
 
-	# --- LEVEL SELECT PANEL ---
-	level_panel = _make_centered_panel(470)
+	# --- CHAPTER & LEVEL SELECT PANEL (5 Chapters x 5 Levels = 25) ---
+	level_panel = _make_centered_panel(560)
 	var lvl_vbox := VBoxContainer.new()
 	lvl_vbox.add_theme_constant_override("separation", 10)
 	level_panel.add_child(lvl_vbox)
 
 	var lvl_title := Label.new()
-	lvl_title.text = "SELECT LEVEL"
+	lvl_title.text = "SELECT CHAPTER & LEVEL"
 	lvl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lvl_title.add_theme_font_size_override("font_size", 28)
+	lvl_title.add_theme_font_size_override("font_size", 26)
 	lvl_title.modulate = YELLOW_ACCENT
 	lvl_vbox.add_child(lvl_title)
 
-	for info in LEVEL_LABELS:
-		var num: int = int(info["num"])
+	# 5 Nepali City Chapter tabs
+	var chapters_lib = load("res://scripts/chapters_data.gd")
+	var ch_row := HBoxContainer.new()
+	ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	ch_row.add_theme_constant_override("separation", 6)
+	lvl_vbox.add_child(ch_row)
+
+	for ch_info in chapters_lib.CHAPTER_LIST:
+		var ch_num: int = int(ch_info["num"])
+		var cbtn := Button.new()
+		cbtn.text = str(ch_info["city"])
+		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cbtn.custom_minimum_size = Vector2(0, 36)
+		_style_button(cbtn, ch_num == selected_chapter)
+		cbtn.pressed.connect(func(): ui_clicked.emit(); _on_chapter_picked(ch_num))
+		ch_row.add_child(cbtn)
+		chapter_buttons[ch_num] = cbtn
+
+	chapter_subtitle_label = Label.new()
+	chapter_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chapter_subtitle_label.modulate = Color(0.76, 0.90, 1.0)
+	lvl_vbox.add_child(chapter_subtitle_label)
+
+	# 5 Level buttons inside the active chapter (slots 1..5)
+	for slot in range(1, 6):
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 44)
+		btn.custom_minimum_size = Vector2(0, 42)
 		_style_button(btn, false)
-		btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(num))
+		var slot_copy: int = slot
+		btn.pressed.connect(func(): ui_clicked.emit(); _on_chapter_level_picked(slot_copy))
 		lvl_vbox.add_child(btn)
-		level_buttons[num] = btn
+		level_buttons[slot] = btn
 
 	var lvl_back := Button.new()
 	lvl_back.text = "Back to Menu"
@@ -1033,19 +1060,39 @@ func _switch_store_tab(tab_name: String) -> void:
 
 
 func _refresh_level_ui() -> void:
-	for info in LEVEL_LABELS:
-		var num: int = int(info["num"])
-		var btn: Button = level_buttons[num]
-		var unlocked: bool = num <= unlocked_level
+	var chapters_lib = load("res://scripts/chapters_data.gd")
+	var ch_info: Dictionary = chapters_lib.get_chapter_info(selected_chapter)
+	if chapter_subtitle_label:
+		chapter_subtitle_label.text = "Chapter %d: %s  —  %s" % [selected_chapter, ch_info["city"], ch_info["region"]]
+	for ch_num in chapter_buttons.keys():
+		var cbtn: Button = chapter_buttons[ch_num]
+		_style_button(cbtn, ch_num == selected_chapter)
+	for slot in range(1, 6):
+		var btn: Button = level_buttons[slot]
+		var g_num: int = chapters_lib.get_global_level(selected_chapter, slot)
+		var cfg: Dictionary = chapters_lib.get_level_config(g_num)
+		var unlocked: bool = g_num <= unlocked_level
+		var label_text: String = "L%d: %s to %s  [%s]" % [slot, cfg["start_name"], cfg["end_name"], cfg["difficulty"]]
 		if unlocked:
-			btn.text = "%s  [%s]" % [info["name"], info["diff"]]
-			btn.icon = _icon_play if num == selected_level else null
+			btn.text = label_text
+			btn.icon = _icon_play if g_num == selected_level else null
 			btn.disabled = false
-			btn.add_theme_color_override("font_color", YELLOW_ACCENT if num == selected_level else Color(0.92, 0.95, 0.99))
+			btn.add_theme_color_override("font_color", YELLOW_ACCENT if g_num == selected_level else Color(0.92, 0.95, 0.99))
 		else:
-			btn.text = "[LOCKED] %s  [%s]" % [info["name"], info["diff"]]
+			btn.text = "[LOCKED] %s" % label_text
 			btn.icon = null
 			btn.disabled = true
+
+
+func _on_chapter_picked(ch_num: int) -> void:
+	selected_chapter = ch_num
+	_refresh_level_ui()
+
+
+func _on_chapter_level_picked(slot: int) -> void:
+	var chapters_lib = load("res://scripts/chapters_data.gd")
+	var g_num: int = chapters_lib.get_global_level(selected_chapter, slot)
+	_on_level_picked(g_num)
 
 
 func _refresh_flag_ui() -> void:
@@ -1164,7 +1211,7 @@ func show_settings() -> void:
 	settings_sens_slider.value = mouse_sens
 	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
 	var flag_lib = load("res://scripts/flag_library.gd")
-	settings_stats_label.text = "Unlocked: Level %d/5  •  Flag: %s  •  Bag: %s" % [
+	settings_stats_label.text = "Unlocked: %d/25  •  Flag: %s  •  Bag: %s" % [
 		unlocked_level,
 		flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"),
 		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
@@ -1493,7 +1540,12 @@ func show_menu() -> void:
 	_refresh_bag_ui()
 	_refresh_level_ui()
 	if menu_play_btn:
-		menu_play_btn.text = "PLAY TUTORIAL" if selected_level == 0 else ("PLAY LEVEL %d" % selected_level)
+		if selected_level == 0:
+			menu_play_btn.text = "PLAY TUTORIAL"
+		else:
+			var chapters_lib = load("res://scripts/chapters_data.gd")
+			var cfg: Dictionary = chapters_lib.get_level_config(selected_level)
+			menu_play_btn.text = "PLAY %s  L%d" % [str(cfg["chapter_city"]).to_upper(), int(cfg["level_in_chapter"])]
 	welcome_label.text = "Climber: %s" % player_name
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
@@ -1523,7 +1575,12 @@ func show_store(tab_name: String = "flags") -> void:
 func show_hud(level_num: int) -> void:
 	_hide_all()
 	hud_name_label.text = player_name
-	hud_level_label.text = "Tutorial Trail" if level_num == 0 else ("Level %d / 5" % level_num)
+	if level_num == 0:
+		hud_level_label.text = "Tutorial Trail"
+	else:
+		var chapters_lib = load("res://scripts/chapters_data.gd")
+		var cfg: Dictionary = chapters_lib.get_level_config(level_num)
+		hud_level_label.text = "%s  •  L%d/5" % [cfg["chapter_city"], int(cfg["level_in_chapter"])]
 	hud_root.visible = true
 
 
@@ -1537,18 +1594,22 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 	_hide_all()
 	if level_num == 0:
 		finish_title_label.text = "TUTORIAL COMPLETE!"
-		finish_sub_label.text = "You mastered all controls! Ready for Level 1!"
-		finish_next_btn.text = "Start Level 1"
+		finish_sub_label.text = "You mastered all controls! Ready for Pokhara L1!"
+		finish_next_btn.text = "Start Pokhara"
 		finish_next_btn.visible = true
 		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 		finish_panel.visible = true
 		call_deferred("_focus_first", finish_panel)
 		return
 	unlock_next_level(level_num)
+	var chapters_lib = load("res://scripts/chapters_data.gd")
+	var cfg: Dictionary = chapters_lib.get_level_config(level_num)
+	var ch_num: int = int(cfg["chapter_num"])
+	var lv_in_ch: int = int(cfg["level_in_chapter"])
 	finish_next_btn.text = "Next Level"
-	if level_num >= 5:
+	if level_num >= 25:
 		finish_title_label.text = "CONGRATULATIONS!"
-		finish_sub_label.text = "You conquered Poon Hill Summit!"
+		finish_sub_label.text = "You conquered all 5 Nepal Chapters!"
 		finish_next_btn.visible = false
 		var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
 		if is_new_best:
@@ -1556,8 +1617,15 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 			_save_profile()
 		var extra: String = "  (NEW BEST!)" if is_new_best else ""
 		finish_stats_label.text = "Climber: %s\nTime: %s%s\nBest: %s" % [player_name, _format_time(run_time), extra, _format_time(best_time)]
+	elif lv_in_ch == 5:
+		var next_ch: Dictionary = chapters_lib.get_chapter_info(ch_num + 1)
+		finish_title_label.text = "CHAPTER %d COMPLETE!" % ch_num
+		finish_sub_label.text = "Reached %s! Next Chapter: %s!" % [end_name, next_ch["city"]]
+		finish_next_btn.text = "Chapter %d" % (ch_num + 1)
+		finish_next_btn.visible = true
+		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 	else:
-		finish_title_label.text = "LEVEL %d COMPLETE!" % level_num
+		finish_title_label.text = "%s L%d COMPLETE!" % [str(cfg["chapter_city"]).to_upper(), lv_in_ch]
 		finish_sub_label.text = "Reached %s! Next stage unlocked!" % end_name
 		finish_next_btn.visible = true
 		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]

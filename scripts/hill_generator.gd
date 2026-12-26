@@ -158,7 +158,8 @@ var mat_selected_flag: StandardMaterial3D
 
 
 static func get_level_config(level_num: int) -> Dictionary:
-	return LEVEL_CONFIGS.get(clampi(level_num, 0, 5), LEVEL_CONFIGS[1])
+	var chapters = load("res://scripts/chapters_data.gd")
+	return chapters.get_level_config(level_num)
 
 
 func _ready() -> void:
@@ -230,8 +231,9 @@ func set_selected_flag(flag_id: String) -> void:
 
 
 func build_level(level_num: int) -> void:
-	current_level = clampi(level_num, 0, 5)
-	current_config = LEVEL_CONFIGS[current_level]
+	var chapters = load("res://scripts/chapters_data.gd")
+	current_level = clampi(level_num, 0, chapters.TOTAL_LEVELS)
+	current_config = chapters.get_level_config(current_level)
 
 	if level_container != null:
 		level_container.queue_free()
@@ -251,17 +253,19 @@ func build_level(level_num: int) -> void:
 
 
 func _path_x(dist: float) -> float:
-	var amp: float = 3.2 + float(current_level) * 0.75
+	var lv_in_ch: int = int(current_config.get("level_in_chapter", 1))
+	var amp: float = 3.2 + float(lv_in_ch) * 0.72
 	return sin(dist * 0.045) * amp + sin(dist * 0.10) * 1.4
 
 
 func _path_y(dist: float) -> float:
 	if dist <= 0.0:
 		return 0.0
+	var lv_in_ch: int = int(current_config.get("level_in_chapter", 1))
 	var s: float = float(current_config["slope_scale"])
 	var total_len: float = float(current_config["length"])
-	var mid_rise: float = smoothstep(total_len * 0.25, total_len * 0.52, dist) * (2.5 + float(current_level) * 0.8)
-	var upper_rise: float = smoothstep(total_len * 0.62, total_len * 0.94, dist) * (3.0 + float(current_level) * 1.1)
+	var mid_rise: float = smoothstep(total_len * 0.25, total_len * 0.52, dist) * (2.5 + float(lv_in_ch) * 0.8)
+	var upper_rise: float = smoothstep(total_len * 0.62, total_len * 0.94, dist) * (3.0 + float(lv_in_ch) * 1.1)
 	return dist * s + mid_rise + upper_rise + sin(dist * 0.075) * 0.55
 
 
