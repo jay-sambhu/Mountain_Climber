@@ -13,6 +13,9 @@ env:
   GODOT_RELEASE_NAME: 4.8.stable
   ITCH_TARGET: jay-sambhu/mountain-climber:html5
 
+permissions:
+  contents: write
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -63,6 +66,14 @@ jobs:
         with:
           name: mountain-climber-web
           path: build/mountain-climber-web.zip
+
+      - name: Publish Web build to gh-pages branch (for Vercel / GitHub Pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./build/web
+          publish_branch: gh-pages
+          force_orphan: true
 
       - name: Deploy to itch.io with butler
         env:
