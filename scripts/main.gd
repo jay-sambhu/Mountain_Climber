@@ -19,6 +19,8 @@ var quality_mode: String = "auto"
 var render_tier: int = 1
 var last_is_portrait: bool = false
 var fps_check_timer: float = 2.0
+var current_theme: Dictionary = {}
+var weather_particles: CPUParticles3D
 
 
 func _ready() -> void:
@@ -54,6 +56,7 @@ func _ready() -> void:
 	player.set_auto_jump_enabled(ui.get_auto_jump_enabled())
 	quality_mode = ui.get_quality_mode()
 	render_tier = _detect_initial_tier()
+	_apply_seasonal_theme()
 	_apply_render_settings(true)
 	get_viewport().size_changed.connect(func(): _apply_render_settings(true))
 
@@ -68,6 +71,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	hill.update_visibility(player.global_position, player.get_camera_forward())
+	if weather_particles != null:
+		weather_particles.global_position = player.global_position + Vector3(0.0, 9.5, -2.0)
 
 	if state == GameState.PLAYING:
 		run_time += delta
@@ -139,6 +144,57 @@ func _on_bag_selected(bag_id: String) -> void:
 
 func _on_sensitivity_changed(val: float) -> void:
 	player.set_mouse_sensitivity(val)
+
+
+func _apply_seasonal_theme() -> void:
+	var theme_mgr = load("res://scripts/theme_manager.gd")
+	current_theme = theme_mgr.get_current_theme()
+	if world_env != null and world_env.environment != null:
+		world_env.environment.background_color = current_theme["sky"]
+		world_env.environment.fog_light_color = current_theme["fog"]
+		world_env.environment.ambient_light_color = current_theme["ambient"]
+	if sun != null:
+		sun.light_color = current_theme["sun"]
+
+	var weather_type: String = str(current_theme.get("weather", "none"))
+	if weather_type == "none":
+		return
+	if weather_particles != null:
+		weather_particles.queue_free()
+	weather_particles = CPUParticles3D.new()
+	weather_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	weather_particles.emission_box_extents = Vector3(14.0, 2.0, 14.0)
+	weather_particles.amount = 38 if render_tier <= 0 else 72
+	weather_particles.lifetime = 3.2 if weather_type != "rain" else 1.1
+	weather_particles.direction = Vector3(0.0, -1.0, 0.0)
+	weather_particles.spread = 12.0 if weather_type != "rain" else 4.0
+	weather_particles.initial_velocity_min = 2.2 if weather_type != "rain" else 14.0
+	weather_particles.initial_velocity_max = 3.6 if weather_type != "rain" else 18.0
+	weather_particles.gravity = Vector3(0.0, -0.4 if weather_type != "rain" else -9.8, 0.0)
+
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if weather_type == "rain":
+		pmat.albedo_color = Color(0.75, 0.88, 1.0, 0.65)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var drop := BoxMesh.new()
+		drop.size = Vector3(0.04, 0.55, 0.04)
+		drop.material = pmat
+		weather_particles.mesh = drop
+	else:
+		pmat.albedo_color = Color(1.0, 0.98, 1.0)
+		var flake := BoxMesh.new()
+		flake.size = Vector3(0.14, 0.14, 0.14)
+		flake.material = pmat
+		weather_particles.mesh = flake
+		if weather_type == "snow_gold":
+			var g := Gradient.new()
+			g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+			g.colors = PackedColorArray([Color(1, 1, 1), Color(1, 0.92, 0.45), Color(0.9, 0.96, 1.0)])
+			weather_particles.color_initial_ramp = g
+			pmat.vertex_color_use_as_albedo = true
+	add_child(weather_particles)
+	weather_particles.emitting = true
 
 
 func _detect_initial_tier() -> int:

@@ -333,11 +333,13 @@ func _build_ui() -> void:
 	menu_vbox.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu_vbox)
 
+	var theme_mgr = load("res://scripts/theme_manager.gd")
+	var season_info: Dictionary = theme_mgr.get_current_theme()
 	var menu_badge := Label.new()
-	menu_badge.text = "ANNAPURNA TRAIL  •  5 STAGES"
+	menu_badge.text = str(season_info["badge"]).to_upper()
 	menu_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_badge.add_theme_font_size_override("font_size", 12)
-	menu_badge.modulate = YELLOW_ACCENT
+	menu_badge.modulate = season_info["accent"]
 	menu_vbox.add_child(menu_badge)
 
 	var title := Label.new()
@@ -384,45 +386,33 @@ func _build_ui() -> void:
 
 	menu_play_btn = Button.new()
 	menu_play_btn.text = "PLAY LEVEL %d" % selected_level
-	menu_play_btn.custom_minimum_size = Vector2(0, 48)
+	menu_play_btn.custom_minimum_size = Vector2(0, 50)
 	_style_button(menu_play_btn, true)
 	menu_play_btn.pressed.connect(func(): ui_clicked.emit(); play_level_pressed.emit(selected_level))
 	menu_vbox.add_child(menu_play_btn)
 
+	# Simple 2-column primary actions: Levels | Store
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 10)
+	menu_vbox.add_child(action_row)
+
 	var levels_btn := Button.new()
-	levels_btn.text = "Select Level (1–5)"
-	levels_btn.custom_minimum_size = Vector2(0, 40)
+	levels_btn.text = "Levels"
+	levels_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	levels_btn.custom_minimum_size = Vector2(0, 42)
 	_style_button(levels_btn, false)
 	levels_btn.pressed.connect(func(): ui_clicked.emit(); show_levels())
-	menu_vbox.add_child(levels_btn)
+	action_row.add_child(levels_btn)
 
 	var store_btn := Button.new()
-	store_btn.text = "Base Camp Store (Flags & Bags)"
-	store_btn.custom_minimum_size = Vector2(0, 40)
+	store_btn.text = "Store"
+	store_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	store_btn.custom_minimum_size = Vector2(0, 42)
 	_style_button(store_btn, false)
 	store_btn.pressed.connect(func(): ui_clicked.emit(); show_store("flags"))
-	menu_vbox.add_child(store_btn)
+	action_row.add_child(store_btn)
 
-	var bottom_row := HBoxContainer.new()
-	bottom_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom_row.add_theme_constant_override("separation", 10)
-	menu_vbox.add_child(bottom_row)
-
-	mute_btn = Button.new()
-	mute_btn.text = "Sound: ON"
-	mute_btn.custom_minimum_size = Vector2(150, 36)
-	_style_button(mute_btn, false)
-	mute_btn.pressed.connect(func(): mute_toggled.emit())
-	bottom_row.add_child(mute_btn)
-
-	var switch_btn := Button.new()
-	switch_btn.text = "Switch User"
-	switch_btn.custom_minimum_size = Vector2(150, 36)
-	_style_button(switch_btn, false)
-	switch_btn.pressed.connect(func(): ui_clicked.emit(); show_login())
-	bottom_row.add_child(switch_btn)
-
-	# Menu Bar row: Tutorial • Help • About Us
+	# Clean bottom bar: Tutorial | Help | About
 	var nav_row := HBoxContainer.new()
 	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	nav_row.add_theme_constant_override("separation", 8)
@@ -430,27 +420,30 @@ func _build_ui() -> void:
 
 	var tut_btn := Button.new()
 	tut_btn.text = "Tutorial"
-	tut_btn.custom_minimum_size = Vector2(105, 34)
+	tut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_btn.custom_minimum_size = Vector2(0, 36)
 	_style_button(tut_btn, false)
 	tut_btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(0))
 	nav_row.add_child(tut_btn)
 
 	var help_btn := Button.new()
 	help_btn.text = "Help"
-	help_btn.custom_minimum_size = Vector2(105, 34)
+	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_btn.custom_minimum_size = Vector2(0, 36)
 	_style_button(help_btn, false)
 	help_btn.pressed.connect(func(): ui_clicked.emit(); show_help())
 	nav_row.add_child(help_btn)
 
 	var about_btn := Button.new()
-	about_btn.text = "About Us"
-	about_btn.custom_minimum_size = Vector2(105, 34)
+	about_btn.text = "About"
+	about_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about_btn.custom_minimum_size = Vector2(0, 36)
 	_style_button(about_btn, false)
 	about_btn.pressed.connect(func(): ui_clicked.emit(); show_about())
 	nav_row.add_child(about_btn)
 
 	var controls_hint := Label.new()
-	controls_hint.text = "WASD / Arrows: Move  •  Space: Jump  •  Shift+W/Up: Stairs  •  Esc: Pause"
+	controls_hint.text = "WASD / Arrows: Move  •  Space: Jump  •  Joystick on Mobile"
 	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls_hint.add_theme_font_size_override("font_size", 11)
 	controls_hint.modulate = Color(0.75, 0.80, 0.88)

@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player_script"]
 
@@ -52,6 +52,27 @@ albedo_color = Color(0.22, 0.25, 0.32, 1)
 material = SubResource("Mat_pants")
 size = Vector3(0.21, 0.64, 0.21)
 
+[sub_resource type="StandardMaterial3D" id="Mat_glove"]
+albedo_color = Color(0.14, 0.16, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_glove"]
+material = SubResource("Mat_glove")
+size = Vector3(0.21, 0.16, 0.21)
+
+[sub_resource type="StandardMaterial3D" id="Mat_boot"]
+albedo_color = Color(0.36, 0.2, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_boot"]
+material = SubResource("Mat_boot")
+size = Vector3(0.24, 0.16, 0.34)
+
+[sub_resource type="StandardMaterial3D" id="Mat_sole"]
+albedo_color = Color(0.12, 0.12, 0.14, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_sole"]
+material = SubResource("Mat_sole")
+size = Vector3(0.25, 0.05, 0.36)
+
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1_player_script")
 
@@ -91,12 +112,20 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 0.34, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
 mesh = SubResource("Mesh_arm")
 
+[node name="Glove" type="MeshInstance3D" parent="Model/LeftArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0)
+mesh = SubResource("Mesh_glove")
+
 [node name="RightArmPivot" type="Node3D" parent="Model"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.34, 0)
 
 [node name="ArmMesh" type="MeshInstance3D" parent="Model/RightArmPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
 mesh = SubResource("Mesh_arm")
+
+[node name="Glove" type="MeshInstance3D" parent="Model/RightArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0)
+mesh = SubResource("Mesh_glove")
 
 [node name="LeftLegPivot" type="Node3D" parent="Model"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, -0.25, 0)
@@ -105,12 +134,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, -0.25, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.32, 0)
 mesh = SubResource("Mesh_leg")
 
+[node name="Boot" type="MeshInstance3D" parent="Model/LeftLegPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.57, -0.06)
+mesh = SubResource("Mesh_boot")
+
+[node name="Sole" type="MeshInstance3D" parent="Model/LeftLegPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.65, -0.06)
+mesh = SubResource("Mesh_sole")
+
 [node name="RightLegPivot" type="Node3D" parent="Model"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, -0.25, 0)
 
 [node name="LegMesh" type="MeshInstance3D" parent="Model/RightLegPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.32, 0)
 mesh = SubResource("Mesh_leg")
+
+[node name="Boot" type="MeshInstance3D" parent="Model/RightLegPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.57, -0.06)
+mesh = SubResource("Mesh_boot")
+
+[node name="Sole" type="MeshInstance3D" parent="Model/RightLegPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.65, -0.06)
+mesh = SubResource("Mesh_sole")
 
 [node name="CameraPivot" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
