@@ -28,6 +28,7 @@ func _ready() -> void:
 	player.set_bag_skin(ui.get_selected_bag_id())
 	player.set_boot_skin(ui.get_selected_boot_id())
 	player.set_glove_skin(ui.get_selected_glove_id())
+	player.attach_detailed_gear("alpine_amber")
 	current_camp_name = hill.get_start_camp_name()
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
@@ -208,6 +209,8 @@ func _detect_initial_tier() -> int:
 		return 1
 	if quality_mode == "high":
 		return 2
+	if quality_mode == "ultra":
+		return 3
 	# Auto-detect device capability
 	var vp_size: Vector2 = get_viewport().get_visible_rect().size
 	var is_portrait: bool = vp_size.y > vp_size.x
@@ -248,17 +251,12 @@ func _apply_render_settings(force_refresh: bool = false) -> void:
 	var is_portrait: bool = vp_size.y > vp_size.x
 	last_is_portrait = is_portrait
 	hill.set_render_tier(render_tier, is_portrait)
-	# Disable shadow casting on Low tier for silky FPS on mobile/weak laptops
-	if sun != null:
-		sun.shadow_enabled = (render_tier >= 1)
-	# Blend fog density smoothly with render distance
-	if world_env != null and world_env.environment != null:
-		if render_tier <= 0:
-			world_env.environment.fog_density = 0.0115
-		elif render_tier == 1:
-			world_env.environment.fog_density = 0.009 if is_portrait else 0.008
-		else:
-			world_env.environment.fog_density = 0.0068
+	var gp = load("res://scripts/assets/graphics_presets.gd")
+	var names: Array[String] = ["low", "med", "high", "ultra"]
+	var preset: Dictionary = gp.get_preset(names[clampi(render_tier, 0, 3)], is_portrait)
+	gp.apply_to_scene(preset, sun, world_env)
+	if weather_particles != null:
+		weather_particles.amount = int(preset.get("weather_amount", 48))
 	if force_refresh:
 		hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 

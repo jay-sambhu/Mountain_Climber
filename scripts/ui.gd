@@ -1111,70 +1111,15 @@ func _build_3d_bag_preview(vp: SubViewport) -> void:
 	bag_preview_body_mat = StandardMaterial3D.new()
 	bag_preview_body_mat.roughness = 0.78
 
-	var strap_mat := StandardMaterial3D.new()
-	strap_mat.albedo_color = Color(0.16, 0.17, 0.20)
-	strap_mat.roughness = 0.85
-
-	# Main pack body
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.86, 1.05, 0.42)
-	bm.material = bag_preview_body_mat
-	body.mesh = bm
-	bag_preview_pivot.add_child(body)
-
-	# Top flap lid
-	var flap := MeshInstance3D.new()
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.90, 0.24, 0.48)
-	fm.material = bag_preview_body_mat
-	flap.mesh = fm
-	flap.position = Vector3(0.0, 0.48, 0.02)
-	bag_preview_pivot.add_child(flap)
-
-	# Two side pockets
-	for side in [-1.0, 1.0]:
-		var pkt := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.16, 0.48, 0.30)
-		pm.material = strap_mat
-		pkt.mesh = pm
-		pkt.position = Vector3(side * 0.48, -0.14, 0.0)
-		bag_preview_pivot.add_child(pkt)
-
-	# Two shoulder straps on the front side (-Z)
-	for side in [-1.0, 1.0]:
-		var strap := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.14, 0.90, 0.08)
-		sm.material = strap_mat
-		strap.mesh = sm
-		strap.position = Vector3(side * 0.24, -0.02, -0.24)
-		bag_preview_pivot.add_child(strap)
-
-	# Top carry loop
-	var handle := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.28, 0.14, 0.08)
-	hm.material = strap_mat
-	handle.mesh = hm
-	handle.position = Vector3(0.0, 0.65, -0.04)
-	bag_preview_pivot.add_child(handle)
-
-	# Front country emblem patch (+Z face)
 	bag_preview_patch_mat = StandardMaterial3D.new()
 	bag_preview_patch_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bag_preview_patch_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	bag_preview_patch_mat.alpha_scissor_threshold = 0.5
 	bag_preview_patch_mat.roughness = 0.62
 
-	var patch := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.62, 0.44)
-	patch.mesh = quad
-	patch.material_override = bag_preview_patch_mat
-	patch.position = Vector3(0.0, 0.02, 0.22)
-	bag_preview_pivot.add_child(patch)
+	var bp_builder = load("res://scripts/assets/backpack_builder.gd")
+	var detailed_pack: Node3D = bp_builder.build_preview_pack(bag_preview_body_mat, bag_preview_patch_mat)
+	bag_preview_pivot.add_child(detailed_pack)
 
 
 func _on_bag_preview_input(event: InputEvent) -> void:
@@ -1716,7 +1661,7 @@ func _on_toggle_auto_jump() -> void:
 
 
 func _on_cycle_quality() -> void:
-	var modes: Array[String] = ["auto", "low", "med", "high"]
+	var modes: Array[String] = ["auto", "low", "med", "high", "ultra"]
 	var idx: int = modes.find(quality_mode)
 	quality_mode = modes[(idx + 1) % modes.size()]
 	if settings_quality_btn:

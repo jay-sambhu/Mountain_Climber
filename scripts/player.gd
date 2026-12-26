@@ -203,6 +203,29 @@ func set_boot_skin(boot_id: String) -> void:
 			sole_mesh.material_override = smat
 
 
+func attach_detailed_gear(goggles_style: String = "alpine_amber") -> void:
+	# Mount low-poly ski goggles onto Head & subtle cuffs/crampon accents onto gloves/boots
+	var gog_lib = load("res://scripts/assets/goggles_builder.gd")
+	var gm_lib = load("res://scripts/assets/gear_meshes.gd")
+	var metal_mat := StandardMaterial3D.new()
+	metal_mat.albedo_color = Color(0.68, 0.72, 0.76)
+	metal_mat.metallic = 0.7
+	metal_mat.roughness = 0.35
+	var cuff_mat := StandardMaterial3D.new()
+	cuff_mat.albedo_color = Color(0.18, 0.20, 0.24)
+	cuff_mat.roughness = 0.88
+	if head != null and head.find_child("MountaineeringGoggles", false, false) == null:
+		var gog: Node3D = gog_lib.build_goggles(goggles_style)
+		gog.name = "MountaineeringGoggles"
+		head.add_child(gog)
+	for g_node in [left_glove, right_glove]:
+		if g_node != null:
+			gm_lib.add_glove_cuff(g_node, cuff_mat)
+	for b_node in [left_boot, right_boot]:
+		if b_node != null:
+			gm_lib.add_boot_details(b_node, metal_mat)
+
+
 func set_glove_skin(glove_id: String) -> void:
 	var gear = load("res://scripts/gear_catalog.gd")
 	var info: Dictionary = gear.get_glove_info(glove_id)

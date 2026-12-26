@@ -8,6 +8,7 @@ const PATH_WIDTH: float = 6.5
 var visible_near: float = 20.0
 var visible_far: float = 78.0
 var visible_side: float = 44.0
+var use_ultra_props: bool = false
 var backdrop_node: Node3D
 
 const LEVEL_CONFIGS: Dictionary = {
@@ -153,7 +154,13 @@ var mat_cp_inactive: StandardMaterial3D
 var mat_cp_active: StandardMaterial3D
 var mat_pole: StandardMaterial3D
 var mat_water: StandardMaterial3D
+var mat_water_deep: StandardMaterial3D
 var mat_foam: StandardMaterial3D
+var mat_blossom: StandardMaterial3D
+var mat_temple_gold: StandardMaterial3D
+var mat_temple_roof: StandardMaterial3D
+var mat_temple_red: StandardMaterial3D
+var mat_temple_white: StandardMaterial3D
 var mat_selected_flag: StandardMaterial3D
 
 
@@ -171,10 +178,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	water_time += delta
-	var flow_x: float = fmod(water_time * 3.2, 6.0) - 3.0
 	for streak in water_ribbons:
-		if is_instance_valid(streak) and streak.is_visible_in_tree():
-			streak.position.x = flow_x
+		if not is_instance_valid(streak) or not streak.is_visible_in_tree():
+			continue
+		if streak.has_meta("base_x"):
+			var bx: float = float(streak.get_meta("base_x"))
+			var by: float = float(streak.get_meta("base_y"))
+			var spd: float = float(streak.get_meta("flow_speed"))
+			var ph: float = float(streak.get_meta("wave_phase"))
+			streak.position.x = bx + fmod(water_time * spd + ph, 5.0) - 2.5
+			streak.position.y = by + sin(water_time * 3.2 + ph) * 0.045
+		else:
+			streak.position.x = fmod(water_time * 3.2, 6.0) - 3.0
 
 
 func _make_mat(color: Color, roughness: float = 0.9, metallic: float = 0.0) -> StandardMaterial3D:
@@ -210,10 +225,17 @@ func _create_materials() -> void:
 	mat_cp_active.emission_energy_multiplier = 1.0
 	mat_pole = _make_mat(Color(0.86, 0.88, 0.91), 0.48, 0.38)
 
-	mat_water = _make_mat(Color(0.16, 0.54, 0.86, 0.86), 0.18, 0.08)
+	mat_water = _make_mat(Color(0.14, 0.56, 0.88, 0.84), 0.14, 0.12)
 	mat_water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_foam = _make_mat(Color(0.86, 0.96, 1.0, 0.72), 0.35)
+	mat_water_deep = _make_mat(Color(0.06, 0.26, 0.52, 0.94), 0.18, 0.08)
+	mat_water_deep.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat_foam = _make_mat(Color(0.88, 0.97, 1.0, 0.76), 0.30)
 	mat_foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat_blossom = _make_mat(Color(0.88, 0.16, 0.28), 0.80)
+	mat_temple_gold = _make_mat(Color(0.96, 0.78, 0.18), 0.32, 0.65)
+	mat_temple_roof = _make_mat(Color(0.46, 0.22, 0.14), 0.82)
+	mat_temple_red = _make_mat(Color(0.74, 0.16, 0.14), 0.84)
+	mat_temple_white = _make_mat(Color(0.93, 0.91, 0.88), 0.86)
 
 	mat_selected_flag = StandardMaterial3D.new()
 	mat_selected_flag.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -359,6 +381,17 @@ func _build_hill() -> void:
 	start_node.add_child(start_pole)
 	start_node.add_child(_make_flag_mesh(Vector3(-3.0, 3.65, -1.6), Vector2(1.55, 1.05)))
 
+	# Authentic Nepali Temple / Gompa landmark matching this Chapter's city!
+	var temple_lib = load("res://scripts/assets/temple_builder.gd")
+	var start_temple: Node3D = temple_lib.build_landmark(
+		str(current_config.get("chapter_city", "Pokhara")),
+		mat_trail_stone, mat_rock_dark, mat_trunk, mat_temple_roof,
+		mat_temple_gold, mat_temple_white, mat_temple_red
+	)
+	start_temple.position = Vector3(-7.6, 0.0, 0.5)
+	start_temple.rotation.y = 0.65
+	start_node.add_child(start_temple)
+
 	var start_sign := Label3D.new()
 	start_sign.text = str(current_config["start_name"]).to_upper()
 	start_sign.font_size = 56
@@ -501,104 +534,30 @@ func _build_hill() -> void:
 
 
 func _build_stone_stairs(seg_root: Node3D, dir_vec: Vector3, seg_len: float, slope_pitch: float, yaw: float, top_mat: Material, deep_mat: Material) -> void:
-	var rot := Vector3(slope_pitch, yaw, 0.0)
-	var base_ramp := _make_box_body(Vector3(0.0, -0.78, 0.0), Vector3(PATH_WIDTH + 0.4, 0.9, seg_len), rot, mat_rock_dark)
-	seg_root.add_child(base_ramp)
-
-	var num_steps: int = 6
-	for s in range(num_steps):
-		var t: float = (float(s) + 0.5) / float(num_steps) - 0.5
-		var step_pos: Vector3 = dir_vec * t + Vector3(0.0, -0.18, 0.0)
-		var step_mat: Material = mat_trail_stone if (s % 2 == 0) else mat_rock
-		var step_body := _make_box_body(
-			step_pos,
-			Vector3(PATH_WIDTH * 0.88, 0.40, (seg_len / num_steps) + 0.18),
-			Vector3(0.0, yaw, 0.0),
-			step_mat
-		)
-		seg_root.add_child(step_body)
-
-	for side in [-1.0, 1.0]:
-		var curb := _make_box_body(
-			Vector3(side * (PATH_WIDTH * 0.48), 0.15, 0.0),
-			Vector3(0.45, 0.72, seg_len),
-			rot,
-			mat_rock_dark
-		)
-		seg_root.add_child(curb)
-
+	var bs_lib = load("res://scripts/assets/bridge_stairs_builder.gd")
+	bs_lib.build_detailed_stairs(seg_root, dir_vec, seg_len, slope_pitch, yaw, mat_trail_stone, mat_rock, mat_rock_dark)
 	_add_mountain_shoulders(seg_root, seg_len, slope_pitch, yaw, top_mat, deep_mat)
 
 
 func _build_khola_bridge(seg_root: Node3D, yaw: float, river_name: String) -> void:
-	# Wide mountain river (khola) stretching far into the misty valley (140m wide!)
-	var river_width: float = 140.0
-	var water := _make_mesh_box(Vector3(0.0, -1.65, 0.0), Vector3(river_width, 0.25, 8.8), Vector3(0.0, yaw, 0.0), mat_water)
-	seg_root.add_child(water)
+	# True 3D mountain river (khola) with terraced canyon banks, wet boulders & animated ripples!
+	var river_lib = load("res://scripts/assets/river_builder.gd")
+	var anim_meshes: Array[MeshInstance3D] = river_lib.build_3d_river(
+		seg_root, yaw, 140.0, mat_water, mat_water_deep, mat_foam, mat_rock, mat_rock_dark
+	)
+	for m in anim_meshes:
+		water_ribbons.append(m)
 
-	var riverbed := _make_mesh_box(Vector3(0.0, -2.1, 0.0), Vector3(river_width, 0.5, 9.8), Vector3(0.0, yaw, 0.0), mat_rock_dark)
-	seg_root.add_child(riverbed)
-
-	# Low grassy/rocky canyon banks lining both sides of the river far into the distance
-	for side in [-1.0, 1.0]:
-		var bank_wall := _make_mesh_box(Vector3(0.0, -1.45, side * 5.2), Vector3(river_width, 1.2, 2.4), Vector3(0.0, yaw, 0.0), mat_rock)
-		seg_root.add_child(bank_wall)
-
-	# Animated shimmering white foam streaks across the khola
-	for f in [-2.6, -0.8, 1.0, 2.6]:
-		var foam := _make_mesh_box(Vector3(0.0, -1.48, f), Vector3(5.2, 0.05, 0.34), Vector3(0.0, yaw, 0.0), mat_foam)
-		seg_root.add_child(foam)
-		water_ribbons.append(foam)
-
-	# Scenic boulder clusters fading out along both sides of the river
-	for bx in [-28.0, -16.0, -6.5, 6.5, 16.0, 28.0]:
-		for sz in [-4.5, 4.5]:
-			var bank_rock := _make_rock_cluster(1.0 + abs(bx) * 0.015, mat_rock, mat_rock_dark)
-			bank_rock.position = Vector3(bx, -0.95, sz)
-			bank_rock.rotation.y = bx * 0.4 + sz
-			seg_root.add_child(bank_rock)
-
-	# Solid stone abutments connecting the bridge cleanly to the trail on both ends
-	for end_z in [-3.9, 3.9]:
-		var abutment := _make_box_body(Vector3(0.0, -0.95, end_z), Vector3(6.6, 1.8, 1.4), Vector3(0.0, yaw, 0.0), mat_rock_dark)
-		seg_root.add_child(abutment)
-
-	# Smooth, flush collision deck across the full bridge
-	var deck_col := StaticBody3D.new()
-	deck_col.rotation.y = yaw
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(5.4, 0.42, 8.6)
-	col.shape = box
-	col.position = Vector3(0.0, -0.21, 0.0)
-	deck_col.add_child(col)
-	seg_root.add_child(deck_col)
-
-	# Two thick under-deck wooden support beams
-	for side in [-1.0, 1.0]:
-		var beam := _make_mesh_box(Vector3(side * 1.9, -0.38, 0.0), Vector3(0.36, 0.34, 8.4), Vector3(0.0, yaw, 0.0), mat_trunk)
-		seg_root.add_child(beam)
-
-	# Clean evenly-spaced wooden bridge planks
-	for p in range(11):
-		var pz: float = -3.5 + float(p) * 0.7
-		var plank := _make_mesh_box(Vector3(0.0, -0.10, pz), Vector3(5.3, 0.20, 0.58), Vector3(0.0, yaw, 0.0), mat_plank)
-		seg_root.add_child(plank)
-
-	# Sturdy double-tier wooden handrails & posts on both sides
-	for side in [-1.0, 1.0]:
-		var top_rail := _make_mesh_box(Vector3(side * 2.55, 1.08, 0.0), Vector3(0.15, 0.14, 8.2), Vector3(0.0, yaw, 0.0), mat_trunk)
-		var mid_rail := _make_mesh_box(Vector3(side * 2.55, 0.60, 0.0), Vector3(0.12, 0.10, 8.2), Vector3(0.0, yaw, 0.0), mat_plank)
-		seg_root.add_child(top_rail)
-		seg_root.add_child(mid_rail)
-		for pz in [-3.4, -1.15, 1.15, 3.4]:
-			var post := _make_mesh_box(Vector3(side * 2.55, 0.52, pz), Vector3(0.20, 1.32, 0.20), Vector3(0.0, yaw, 0.0), mat_trunk)
-			seg_root.add_child(post)
+	# Authentic Nepali Jholunge Pool (Himalayan suspension bridge with towers, cables & prayer flags!)
+	var bs_lib = load("res://scripts/assets/bridge_stairs_builder.gd")
+	bs_lib.build_suspension_bridge(
+		seg_root, yaw, mat_plank, mat_trunk, mat_iron, mat_rock_dark, mat_temple_red, mat_temple_gold
+	)
 
 	var label := Label3D.new()
 	label.text = river_name
 	label.font_size = 46
-	label.position = Vector3(0.0, 2.55, 0.0)
+	label.position = Vector3(0.0, 4.35, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.modulate = Color(0.65, 0.92, 1.0)
 	seg_root.add_child(label)
@@ -627,39 +586,11 @@ func _make_flag_mesh(pos: Vector3, size: Vector2) -> MeshInstance3D:
 
 
 func _make_pine_tree(scale_factor: float, snowy: bool) -> Node3D:
-	var tree := Node3D.new()
-	tree.scale = Vector3(scale_factor, scale_factor, scale_factor)
-
-	var trunk := MeshInstance3D.new()
-	var t_cyl := CylinderMesh.new()
-	t_cyl.top_radius = 0.14
-	t_cyl.bottom_radius = 0.24
-	t_cyl.height = 1.9
-	t_cyl.radial_segments = 7
-	t_cyl.material = mat_trunk
-	trunk.mesh = t_cyl
-	trunk.position = Vector3(0.0, 0.95, 0.0)
-	tree.add_child(trunk)
-
-	var tiers: Array[Dictionary] = [
-		{"y": 1.85, "r": 1.35, "h": 1.45, "rot": 0.0, "mat": mat_leaf_1},
-		{"y": 2.75, "r": 1.05, "h": 1.35, "rot": 0.52, "mat": mat_leaf_2},
-		{"y": 3.55, "r": 0.72, "h": 1.25, "rot": 1.05, "mat": mat_snow if snowy else mat_leaf_3},
-	]
-	for t in tiers:
-		var cone := MeshInstance3D.new()
-		var c_mesh := CylinderMesh.new()
-		c_mesh.top_radius = 0.02
-		c_mesh.bottom_radius = t["r"]
-		c_mesh.height = t["h"]
-		c_mesh.radial_segments = 7
-		c_mesh.material = t["mat"]
-		cone.mesh = c_mesh
-		cone.position = Vector3(0.0, t["y"], 0.0)
-		cone.rotation.y = t["rot"]
-		tree.add_child(cone)
-
-	return tree
+	var tree_lib = load("res://scripts/assets/tree_builder.gd")
+	# Mix in Nepal's national tree (Laliguras / Rhododendron) on non-snowy hills!
+	if not snowy and randf() < 0.24:
+		return tree_lib.make_rhododendron_tree(scale_factor * 0.92, mat_trunk, mat_leaf_1, mat_blossom)
+	return tree_lib.make_pine_tree(scale_factor, snowy, mat_trunk, mat_leaf_1, mat_leaf_2, mat_leaf_3, mat_snow, use_ultra_props)
 
 
 func _make_rock_cluster(size_factor: float, main_mat: Material, dark_mat: Material) -> Node3D:
@@ -856,19 +787,14 @@ func _on_summit_entered(body: Node) -> void:
 
 
 func set_render_tier(tier: int, is_portrait: bool) -> void:
-	# Adaptive chunk render distance based on device tier (0=Low, 1=Med, 2=High) & orientation
-	if tier <= 0:
-		visible_far = 48.0 if is_portrait else 58.0
-		visible_near = 14.0
-		visible_side = 30.0 if is_portrait else 36.0
-	elif tier == 1:
-		visible_far = 60.0 if is_portrait else 78.0
-		visible_near = 16.0 if is_portrait else 20.0
-		visible_side = 36.0 if is_portrait else 44.0
-	else:
-		visible_far = 76.0 if is_portrait else 98.0
-		visible_near = 20.0 if is_portrait else 24.0
-		visible_side = 44.0 if is_portrait else 54.0
+	var gp = load("res://scripts/assets/graphics_presets.gd")
+	var names: Array[String] = ["low", "med", "high", "ultra"]
+	var t_name: String = names[clampi(tier, 0, 3)]
+	var preset: Dictionary = gp.get_preset(t_name, is_portrait)
+	visible_far = float(preset["visible_far"])
+	visible_near = float(preset["visible_near"])
+	visible_side = float(preset["visible_side"])
+	use_ultra_props = bool(preset["use_ultra_props"])
 	_last_vis_dist = -999.0
 	_last_vis_look_z = -999.0
 
