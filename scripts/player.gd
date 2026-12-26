@@ -18,6 +18,12 @@ signal stepped
 @onready var right_arm: Node3D = $Model/RightArmPivot
 @onready var left_leg: Node3D = $Model/LeftLegPivot
 @onready var right_leg: Node3D = $Model/RightLegPivot
+@onready var left_glove: MeshInstance3D = $Model/LeftArmPivot/Glove
+@onready var right_glove: MeshInstance3D = $Model/RightArmPivot/Glove
+@onready var left_boot: MeshInstance3D = $Model/LeftLegPivot/Boot
+@onready var right_boot: MeshInstance3D = $Model/RightLegPivot/Boot
+@onready var left_sole: MeshInstance3D = $Model/LeftLegPivot/Sole
+@onready var right_sole: MeshInstance3D = $Model/RightLegPivot/Sole
 @onready var backpack: MeshInstance3D = $Model/Backpack
 
 var bag_patch: MeshInstance3D
@@ -132,6 +138,37 @@ func set_bag_skin(bag_id: String) -> void:
 		bmat.albedo_color = flag_lib.get_pack_tint(bag_id)
 		bmat.roughness = 0.82
 		backpack.material_override = bmat
+
+
+func set_boot_skin(boot_id: String) -> void:
+	var gear = load("res://scripts/gear_catalog.gd")
+	var info: Dictionary = gear.get_boot_info(boot_id)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = info["color"]
+	bmat.roughness = 0.82
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = info["sole"]
+	smat.roughness = 0.90
+	if left_boot:
+		left_boot.material_override = bmat
+	if right_boot:
+		right_boot.material_override = bmat
+	if left_sole:
+		left_sole.material_override = smat
+	if right_sole:
+		right_sole.material_override = smat
+
+
+func set_glove_skin(glove_id: String) -> void:
+	var gear = load("res://scripts/gear_catalog.gd")
+	var info: Dictionary = gear.get_glove_info(glove_id)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = info["color"]
+	gmat.roughness = 0.86
+	if left_glove:
+		left_glove.material_override = gmat
+	if right_glove:
+		right_glove.material_override = gmat
 
 
 func set_controls_enabled(enabled: bool) -> void:

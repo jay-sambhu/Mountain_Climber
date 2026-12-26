@@ -8,6 +8,8 @@ signal menu_pressed
 signal login_changed(player_name: String)
 signal flag_selected(flag_id: String)
 signal bag_selected(bag_id: String)
+signal boot_selected(boot_id: String)
+signal glove_selected(glove_id: String)
 signal sensitivity_changed(val: float)
 signal touch_move_changed(dir: Vector2)
 signal touch_jump_pressed
@@ -46,6 +48,13 @@ var player_name: String = ""
 var best_time: float = 0.0
 var selected_flag_id: String = "nepal"
 var selected_bag_id: String = "nepal"
+var selected_boot_id: String = "trail_brown"
+var selected_glove_id: String = "charcoal_fleece"
+var rudraksha: int = 0
+var owned_flags: Array = ["nepal"]
+var owned_bags: Array = ["nepal"]
+var owned_boots: Array = ["trail_brown"]
+var owned_gloves: Array = ["charcoal_fleece"]
 var mouse_sens: float = 0.003
 var quality_mode: String = "auto"
 var auto_jump_enabled: bool = false
@@ -71,12 +80,20 @@ var level_panel: PanelContainer
 var level_buttons: Dictionary = {}
 
 var store_panel: PanelContainer
+var store_rudraksha_label: Label
+var menu_rudraksha_label: Label
 var tab_flags_btn: Button
 var tab_bags_btn: Button
+var tab_boots_btn: Button
+var tab_gloves_btn: Button
 var flags_container: Control
 var bags_container: Control
+var boots_container: Control
+var gloves_container: Control
 var store_buttons: Dictionary = {}
 var bag_buttons: Dictionary = {}
+var boot_buttons: Dictionary = {}
+var glove_buttons: Dictionary = {}
 
 # Live 360° 3D Bag Preview
 var bag_preview_pivot: Node3D
@@ -132,6 +149,8 @@ func _ready() -> void:
 	_build_ui()
 	flag_selected.emit(selected_flag_id)
 	bag_selected.emit(selected_bag_id)
+	boot_selected.emit(selected_boot_id)
+	glove_selected.emit(selected_glove_id)
 	if player_name.is_empty():
 		show_login()
 	else:
@@ -144,6 +163,21 @@ func get_selected_flag_id() -> String:
 
 func get_selected_bag_id() -> String:
 	return selected_bag_id
+
+
+func get_selected_boot_id() -> String:
+	return selected_boot_id
+
+
+func get_selected_glove_id() -> String:
+	return selected_glove_id
+
+
+func award_rudraksha(amount: int) -> int:
+	rudraksha += amount
+	_save_profile()
+	_refresh_rudraksha_ui()
+	return rudraksha
 
 
 func get_mouse_sensitivity() -> float:
@@ -194,6 +228,21 @@ func _load_profile() -> void:
 		best_time = float(cfg.get_value("player", "best_time", 0.0))
 		selected_flag_id = str(cfg.get_value("player", "flag_id", "nepal"))
 		selected_bag_id = str(cfg.get_value("player", "bag_id", "nepal"))
+		selected_boot_id = str(cfg.get_value("player", "boot_id", "trail_brown"))
+		selected_glove_id = str(cfg.get_value("player", "glove_id", "charcoal_fleece"))
+		rudraksha = int(cfg.get_value("player", "rudraksha", 0))
+		owned_flags = cfg.get_value("player", "owned_flags", ["nepal"])
+		owned_bags = cfg.get_value("player", "owned_bags", ["nepal"])
+		owned_boots = cfg.get_value("player", "owned_boots", ["trail_brown"])
+		owned_gloves = cfg.get_value("player", "owned_gloves", ["charcoal_fleece"])
+		if not owned_flags.has("nepal"):
+			owned_flags.append("nepal")
+		if not owned_bags.has("nepal"):
+			owned_bags.append("nepal")
+		if not owned_boots.has("trail_brown"):
+			owned_boots.append("trail_brown")
+		if not owned_gloves.has("charcoal_fleece"):
+			owned_gloves.append("charcoal_fleece")
 		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
 		quality_mode = str(cfg.get_value("player", "quality_mode", "auto"))
 		auto_jump_enabled = bool(cfg.get_value("player", "auto_jump", false))
@@ -206,6 +255,13 @@ func _save_profile() -> void:
 	cfg.set_value("player", "best_time", best_time)
 	cfg.set_value("player", "flag_id", selected_flag_id)
 	cfg.set_value("player", "bag_id", selected_bag_id)
+	cfg.set_value("player", "boot_id", selected_boot_id)
+	cfg.set_value("player", "glove_id", selected_glove_id)
+	cfg.set_value("player", "rudraksha", rudraksha)
+	cfg.set_value("player", "owned_flags", owned_flags)
+	cfg.set_value("player", "owned_bags", owned_bags)
+	cfg.set_value("player", "owned_boots", owned_boots)
+	cfg.set_value("player", "owned_gloves", owned_gloves)
 	cfg.set_value("player", "mouse_sens", mouse_sens)
 	cfg.set_value("player", "quality_mode", quality_mode)
 	cfg.set_value("player", "auto_jump", auto_jump_enabled)
@@ -387,6 +443,22 @@ func _build_ui() -> void:
 	best_label.modulate = Color(0.72, 0.90, 1.0)
 	info_vbox.add_child(best_label)
 
+	var menu_rud_row := HBoxContainer.new()
+	menu_rud_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_rud_row.add_theme_constant_override("separation", 6)
+	info_vbox.add_child(menu_rud_row)
+
+	var gear_cat_m = load("res://scripts/gear_catalog.gd")
+	var menu_rud_icon := TextureRect.new()
+	menu_rud_icon.texture = gear_cat_m.get_rudraksha_icon()
+	menu_rud_icon.custom_minimum_size = Vector2(20, 20)
+	menu_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	menu_rud_row.add_child(menu_rud_icon)
+
+	menu_rudraksha_label = Label.new()
+	menu_rudraksha_label.modulate = YELLOW_ACCENT
+	menu_rud_row.add_child(menu_rudraksha_label)
+
 	menu_play_btn = Button.new()
 	menu_play_btn.text = "PLAY LEVEL %d" % selected_level
 	menu_play_btn.custom_minimum_size = Vector2(0, 50)
@@ -518,24 +590,54 @@ func _build_ui() -> void:
 	store_title.modulate = YELLOW_ACCENT
 	store_vbox.add_child(store_title)
 
+	var store_rud_row := HBoxContainer.new()
+	store_rud_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	store_rud_row.add_theme_constant_override("separation", 6)
+	store_vbox.add_child(store_rud_row)
+
+	var gear_cat = load("res://scripts/gear_catalog.gd")
+	var store_rud_icon := TextureRect.new()
+	store_rud_icon.texture = gear_cat.get_rudraksha_icon()
+	store_rud_icon.custom_minimum_size = Vector2(22, 22)
+	store_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	store_rud_row.add_child(store_rud_icon)
+
+	store_rudraksha_label = Label.new()
+	store_rudraksha_label.modulate = YELLOW_ACCENT
+	store_rud_row.add_child(store_rudraksha_label)
+
 	var tab_row := HBoxContainer.new()
 	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tab_row.add_theme_constant_override("separation", 12)
+	tab_row.add_theme_constant_override("separation", 8)
 	store_vbox.add_child(tab_row)
 
 	tab_flags_btn = Button.new()
-	tab_flags_btn.text = "Country Flags"
-	tab_flags_btn.custom_minimum_size = Vector2(180, 38)
+	tab_flags_btn.text = "Flags"
+	tab_flags_btn.custom_minimum_size = Vector2(120, 36)
 	_style_button(tab_flags_btn, true)
 	tab_flags_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("flags"))
 	tab_row.add_child(tab_flags_btn)
 
 	tab_bags_btn = Button.new()
-	tab_bags_btn.text = "Backpacks (360° View)"
-	tab_bags_btn.custom_minimum_size = Vector2(210, 38)
+	tab_bags_btn.text = "Bags (360°)"
+	tab_bags_btn.custom_minimum_size = Vector2(135, 36)
 	_style_button(tab_bags_btn, false)
 	tab_bags_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("bags"))
 	tab_row.add_child(tab_bags_btn)
+
+	tab_boots_btn = Button.new()
+	tab_boots_btn.text = "Boots"
+	tab_boots_btn.custom_minimum_size = Vector2(120, 36)
+	_style_button(tab_boots_btn, false)
+	tab_boots_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("boots"))
+	tab_row.add_child(tab_boots_btn)
+
+	tab_gloves_btn = Button.new()
+	tab_gloves_btn.text = "Gloves"
+	tab_gloves_btn.custom_minimum_size = Vector2(120, 36)
+	_style_button(tab_gloves_btn, false)
+	tab_gloves_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("gloves"))
+	tab_row.add_child(tab_gloves_btn)
 
 	# FLAGS TAB (scrollable grid for all 48 Asian countries!)
 	flags_container = VBoxContainer.new()
@@ -625,6 +727,42 @@ func _build_ui() -> void:
 		bbtn.pressed.connect(func(): ui_clicked.emit(); _on_bag_picked(bid))
 		bag_buttons[bid] = bbtn
 		bag_grid.add_child(bbtn)
+
+	# BOOTS TAB
+	boots_container = VBoxContainer.new()
+	boots_container.visible = false
+	store_vbox.add_child(boots_container)
+	var boots_grid := GridContainer.new()
+	boots_grid.columns = 2
+	boots_grid.add_theme_constant_override("h_separation", 10)
+	boots_grid.add_theme_constant_override("v_separation", 10)
+	boots_container.add_child(boots_grid)
+	for boot_id in gear_cat.BOOTS_ORDER:
+		var b_btn := Button.new()
+		b_btn.custom_minimum_size = Vector2(260, 48)
+		_style_button(b_btn, false)
+		var bc: String = boot_id
+		b_btn.pressed.connect(func(): ui_clicked.emit(); _on_boot_picked(bc))
+		boot_buttons[boot_id] = b_btn
+		boots_grid.add_child(b_btn)
+
+	# GLOVES TAB
+	gloves_container = VBoxContainer.new()
+	gloves_container.visible = false
+	store_vbox.add_child(gloves_container)
+	var gloves_grid := GridContainer.new()
+	gloves_grid.columns = 2
+	gloves_grid.add_theme_constant_override("h_separation", 10)
+	gloves_grid.add_theme_constant_override("v_separation", 10)
+	gloves_container.add_child(gloves_grid)
+	for glove_id in gear_cat.GLOVES_ORDER:
+		var g_btn := Button.new()
+		g_btn.custom_minimum_size = Vector2(260, 48)
+		_style_button(g_btn, false)
+		var gc: String = glove_id
+		g_btn.pressed.connect(func(): ui_clicked.emit(); _on_glove_picked(gc))
+		glove_buttons[glove_id] = g_btn
+		gloves_grid.add_child(g_btn)
 
 	var back_btn := Button.new()
 	back_btn.text = "Back to Menu"
@@ -1049,14 +1187,22 @@ func _on_bag_preview_input(event: InputEvent) -> void:
 
 
 func _switch_store_tab(tab_name: String) -> void:
-	var show_flags: bool = (tab_name == "flags")
-	flags_container.visible = show_flags
-	bags_container.visible = not show_flags
-	_style_button(tab_flags_btn, show_flags)
-	_style_button(tab_bags_btn, not show_flags)
-	if not show_flags:
+	flags_container.visible = (tab_name == "flags")
+	bags_container.visible = (tab_name == "bags")
+	boots_container.visible = (tab_name == "boots")
+	gloves_container.visible = (tab_name == "gloves")
+	_style_button(tab_flags_btn, tab_name == "flags")
+	_style_button(tab_bags_btn, tab_name == "bags")
+	_style_button(tab_boots_btn, tab_name == "boots")
+	_style_button(tab_gloves_btn, tab_name == "gloves")
+	_refresh_rudraksha_ui()
+	if tab_name == "bags":
 		bag_auto_spin = true
 		_refresh_bag_ui()
+	elif tab_name == "boots":
+		_refresh_boot_ui()
+	elif tab_name == "gloves":
+		_refresh_glove_ui()
 
 
 func _refresh_level_ui() -> void:
@@ -1095,8 +1241,16 @@ func _on_chapter_level_picked(slot: int) -> void:
 	_on_level_picked(g_num)
 
 
+func _refresh_rudraksha_ui() -> void:
+	if store_rudraksha_label:
+		store_rudraksha_label.text = "Rudraksha: %d  (+2 per level win)" % rudraksha
+	if menu_rudraksha_label:
+		menu_rudraksha_label.text = "Rudraksha: %d" % rudraksha
+
+
 func _refresh_flag_ui() -> void:
 	var flag_lib = load("res://scripts/flag_library.gd")
+	var gear = load("res://scripts/gear_catalog.gd")
 	var fname: String = str(flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"))
 	if menu_flag_preview:
 		menu_flag_preview.texture = flag_lib.get_flag_texture(selected_flag_id)
@@ -1105,18 +1259,24 @@ func _refresh_flag_ui() -> void:
 	for fid in store_buttons.keys():
 		var btn: Button = store_buttons[fid]
 		var label_name: String = str(flag_lib.FLAG_NAMES.get(fid, fid))
-		btn.text = label_name
-		if fid == selected_flag_id:
-			btn.icon = _icon_check
-			btn.add_theme_color_override("font_color", YELLOW_ACCENT)
-			_style_button(btn, true)
+		if owned_flags.has(fid):
+			btn.text = label_name
+			if fid == selected_flag_id:
+				btn.icon = _icon_check
+				btn.add_theme_color_override("font_color", YELLOW_ACCENT)
+				_style_button(btn, true)
+			else:
+				btn.icon = null
+				_style_button(btn, false)
 		else:
-			btn.icon = null
+			btn.icon = gear.get_rudraksha_icon()
+			btn.text = "%s (%d)" % [label_name, gear.FLAG_PRICE]
 			_style_button(btn, false)
 
 
 func _refresh_bag_ui() -> void:
 	var flag_lib = load("res://scripts/flag_library.gd")
+	var gear = load("res://scripts/gear_catalog.gd")
 	var bname: String = str(flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"))
 	if menu_bag_label:
 		menu_bag_label.text = "•  Bag: %s" % bname
@@ -1129,12 +1289,55 @@ func _refresh_bag_ui() -> void:
 	for bid in bag_buttons.keys():
 		var btn: Button = bag_buttons[bid]
 		var label_name: String = str(flag_lib.FLAG_NAMES.get(bid, bid))
-		btn.text = label_name
-		if bid == selected_bag_id:
-			btn.icon = _icon_check
-			_style_button(btn, true)
+		if owned_bags.has(bid):
+			btn.text = label_name
+			if bid == selected_bag_id:
+				btn.icon = _icon_check
+				_style_button(btn, true)
+			else:
+				btn.icon = null
+				_style_button(btn, false)
 		else:
-			btn.icon = null
+			btn.icon = gear.get_rudraksha_icon()
+			btn.text = "%s (%d)" % [label_name, gear.BAG_PRICE]
+			_style_button(btn, false)
+
+
+func _refresh_boot_ui() -> void:
+	var gear = load("res://scripts/gear_catalog.gd")
+	for boot_id in boot_buttons.keys():
+		var btn: Button = boot_buttons[boot_id]
+		var info: Dictionary = gear.get_boot_info(boot_id)
+		if owned_boots.has(boot_id):
+			btn.text = str(info["name"])
+			if boot_id == selected_boot_id:
+				btn.icon = _icon_check
+				_style_button(btn, true)
+			else:
+				btn.icon = null
+				_style_button(btn, false)
+		else:
+			btn.icon = gear.get_rudraksha_icon()
+			btn.text = "%s  (%d)" % [info["name"], int(info["price"])]
+			_style_button(btn, false)
+
+
+func _refresh_glove_ui() -> void:
+	var gear = load("res://scripts/gear_catalog.gd")
+	for glove_id in glove_buttons.keys():
+		var btn: Button = glove_buttons[glove_id]
+		var info: Dictionary = gear.get_glove_info(glove_id)
+		if owned_gloves.has(glove_id):
+			btn.text = str(info["name"])
+			if glove_id == selected_glove_id:
+				btn.icon = _icon_check
+				_style_button(btn, true)
+			else:
+				btn.icon = null
+				_style_button(btn, false)
+		else:
+			btn.icon = gear.get_rudraksha_icon()
+			btn.text = "%s  (%d)" % [info["name"], int(info["price"])]
 			_style_button(btn, false)
 
 
@@ -1144,7 +1347,25 @@ func _on_level_picked(level_num: int) -> void:
 	play_level_pressed.emit(level_num)
 
 
+func _try_buy(owned_list: Array, item_id: String, price: int, label_name: String) -> bool:
+	if owned_list.has(item_id):
+		return true
+	if rudraksha < price:
+		show_toast("Need %d Rudraksha! Win a level for +2." % price, Color(1.0, 0.55, 0.3), 2.0)
+		return false
+	rudraksha -= price
+	owned_list.append(item_id)
+	_save_profile()
+	_refresh_rudraksha_ui()
+	show_toast("Unlocked %s!" % label_name, YELLOW_ACCENT, 1.8)
+	return true
+
+
 func _on_flag_picked(flag_id: String) -> void:
+	var flag_lib = load("res://scripts/flag_library.gd")
+	var gear = load("res://scripts/gear_catalog.gd")
+	if not _try_buy(owned_flags, flag_id, gear.FLAG_PRICE, str(flag_lib.FLAG_NAMES.get(flag_id, flag_id))):
+		return
 	selected_flag_id = flag_id
 	_save_profile()
 	_refresh_flag_ui()
@@ -1152,11 +1373,37 @@ func _on_flag_picked(flag_id: String) -> void:
 
 
 func _on_bag_picked(bag_id: String) -> void:
+	var flag_lib = load("res://scripts/flag_library.gd")
+	var gear = load("res://scripts/gear_catalog.gd")
+	if not _try_buy(owned_bags, bag_id, gear.BAG_PRICE, "%s Pack" % flag_lib.FLAG_NAMES.get(bag_id, bag_id)):
+		return
 	selected_bag_id = bag_id
 	bag_auto_spin = true
 	_save_profile()
 	_refresh_bag_ui()
 	bag_selected.emit(bag_id)
+
+
+func _on_boot_picked(boot_id: String) -> void:
+	var gear = load("res://scripts/gear_catalog.gd")
+	var info: Dictionary = gear.get_boot_info(boot_id)
+	if not _try_buy(owned_boots, boot_id, int(info["price"]), str(info["name"])):
+		return
+	selected_boot_id = boot_id
+	_save_profile()
+	_refresh_boot_ui()
+	boot_selected.emit(boot_id)
+
+
+func _on_glove_picked(glove_id: String) -> void:
+	var gear = load("res://scripts/gear_catalog.gd")
+	var info: Dictionary = gear.get_glove_info(glove_id)
+	if not _try_buy(owned_gloves, glove_id, int(info["price"]), str(info["name"])):
+		return
+	selected_glove_id = glove_id
+	_save_profile()
+	_refresh_glove_ui()
+	glove_selected.emit(glove_id)
 
 
 func _on_login_pressed() -> void:
@@ -1536,6 +1783,7 @@ func show_login() -> void:
 
 func show_menu() -> void:
 	_hide_all()
+	_refresh_rudraksha_ui()
 	_refresh_flag_ui()
 	_refresh_bag_ui()
 	_refresh_level_ui()

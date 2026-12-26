@@ -26,6 +26,8 @@ var weather_particles: CPUParticles3D
 func _ready() -> void:
 	hill.set_selected_flag(ui.get_selected_flag_id())
 	player.set_bag_skin(ui.get_selected_bag_id())
+	player.set_boot_skin(ui.get_selected_boot_id())
+	player.set_glove_skin(ui.get_selected_glove_id())
 	current_camp_name = hill.get_start_camp_name()
 	player.reset_to_start(hill.get_start_position())
 	player.set_controls_enabled(false)
@@ -44,6 +46,8 @@ func _ready() -> void:
 	ui.menu_pressed.connect(_return_to_menu)
 	ui.flag_selected.connect(_on_flag_selected)
 	ui.bag_selected.connect(_on_bag_selected)
+	ui.boot_selected.connect(player.set_boot_skin)
+	ui.glove_selected.connect(player.set_glove_skin)
 	ui.sensitivity_changed.connect(_on_sensitivity_changed)
 	ui.touch_move_changed.connect(player.set_touch_move)
 	ui.touch_jump_pressed.connect(player.trigger_touch_jump)
@@ -287,4 +291,7 @@ func _on_summit_reached() -> void:
 	# Two extra celebratory popper bursts while the camera orbits!
 	confetti_pops_left = 2
 	confetti_timer = 1.6
+	# Award +2 Rudraksha for every win!
+	var new_total: int = ui.award_rudraksha(2)
 	ui.show_finish(current_level, hill.get_end_camp_name(), run_time)
+	ui.show_toast("+2 Rudraksha! (Total: %d)" % new_total, Color(1.0, 0.88, 0.22), 3.0)
