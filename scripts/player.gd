@@ -98,19 +98,9 @@ func set_bag_skin(bag_id: String) -> void:
 	if bag_patch != null:
 		bag_patch.material_override = mat
 	# Tint backpack body with matching subtle country accent
-	var pack_tints: Dictionary = {
-		"nepal": Color(0.55, 0.14, 0.20),
-		"india": Color(0.82, 0.48, 0.18),
-		"japan": Color(0.86, 0.86, 0.88),
-		"south_korea": Color(0.18, 0.30, 0.52),
-		"china": Color(0.72, 0.16, 0.16),
-		"thailand": Color(0.18, 0.20, 0.45),
-		"bhutan": Color(0.85, 0.48, 0.12),
-		"indonesia": Color(0.74, 0.18, 0.20),
-	}
 	if backpack != null:
 		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = pack_tints.get(bag_id, Color(0.24, 0.45, 0.65))
+		bmat.albedo_color = flag_lib.get_pack_tint(bag_id)
 		bmat.roughness = 0.82
 		backpack.material_override = bmat
 

@@ -483,14 +483,18 @@ func _build_ui() -> void:
 	tab_bags_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("bags"))
 	tab_row.add_child(tab_bags_btn)
 
-	# FLAGS TAB
+	# FLAGS TAB (scrollable grid for all 48 Asian countries!)
 	flags_container = VBoxContainer.new()
 	store_vbox.add_child(flags_container)
+	var flag_scroll := ScrollContainer.new()
+	flag_scroll.custom_minimum_size = Vector2(560, 320)
+	flag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	flags_container.add_child(flag_scroll)
 	var flag_grid := GridContainer.new()
 	flag_grid.columns = 4
 	flag_grid.add_theme_constant_override("h_separation", 10)
 	flag_grid.add_theme_constant_override("v_separation", 10)
-	flags_container.add_child(flag_grid)
+	flag_scroll.add_child(flag_grid)
 
 	for fid in flag_lib.FLAG_ORDER:
 		var card := VBoxContainer.new()
@@ -550,11 +554,15 @@ func _build_ui() -> void:
 	drag_hint.modulate = Color(0.75, 0.82, 0.90)
 	preview_vbox.add_child(drag_hint)
 
+	var bag_scroll := ScrollContainer.new()
+	bag_scroll.custom_minimum_size = Vector2(325, 310)
+	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bags_container.add_child(bag_scroll)
 	var bag_grid := GridContainer.new()
 	bag_grid.columns = 2
 	bag_grid.add_theme_constant_override("h_separation", 8)
 	bag_grid.add_theme_constant_override("v_separation", 8)
-	bags_container.add_child(bag_grid)
+	bag_scroll.add_child(bag_grid)
 
 	for bid in flag_lib.FLAG_ORDER:
 		var bbtn := Button.new()
@@ -1013,7 +1021,7 @@ func _refresh_bag_ui() -> void:
 	if bag_preview_title:
 		bag_preview_title.text = "%s Pack" % bname
 	if bag_preview_body_mat:
-		bag_preview_body_mat.albedo_color = PACK_TINTS.get(selected_bag_id, Color(0.24, 0.45, 0.65))
+		bag_preview_body_mat.albedo_color = flag_lib.get_pack_tint(selected_bag_id)
 	if bag_preview_patch_mat:
 		bag_preview_patch_mat.albedo_texture = flag_lib.get_flag_texture(selected_bag_id)
 	for bid in bag_buttons.keys():
