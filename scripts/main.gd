@@ -95,7 +95,7 @@ func _process(delta: float) -> void:
 
 
 func _start_level(level_num: int) -> void:
-	current_level = clampi(level_num, 0, 25)
+	current_level = clampi(level_num, 0, 40)
 	run_time = 0.0
 	confetti_pops_left = 0
 	hill.build_level(current_level)
@@ -111,7 +111,7 @@ func _start_level(level_num: int) -> void:
 
 
 func _start_next_level() -> void:
-	if current_level < 25:
+	if current_level < 40:
 		_start_level(current_level + 1)
 	else:
 		_return_to_menu()

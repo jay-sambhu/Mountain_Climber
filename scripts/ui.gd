@@ -106,6 +106,8 @@ var settings_touch_btn: Button
 var settings_quality_btn: Button
 var settings_auto_jump_btn: Button
 var settings_stats_label: Label
+var ranking_panel: PanelContainer
+var ranking_list_vbox: VBoxContainer
 var help_panel: PanelContainer
 var about_panel: PanelContainer
 var touch_controls_root: Control
@@ -187,7 +189,7 @@ func get_selected_level() -> int:
 
 
 func unlock_next_level(completed_level: int) -> void:
-	if completed_level >= unlocked_level and unlocked_level < 25:
+	if completed_level >= unlocked_level and unlocked_level < 40:
 		unlocked_level = completed_level + 1
 		_save_profile()
 
@@ -236,7 +238,7 @@ func _load_profile() -> void:
 		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
 		quality_mode = str(cfg.get_value("player", "quality_mode", "auto"))
 		auto_jump_enabled = bool(cfg.get_value("player", "auto_jump", false))
-		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 25)
+		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 40)
 
 
 func _save_profile() -> void:
@@ -646,8 +648,8 @@ func _build_ui() -> void:
 	controls_hint.modulate = Color(0.75, 0.80, 0.88)
 	menu_vbox.add_child(controls_hint)
 
-	# --- CHAPTER & LEVEL SELECT PANEL (5 Chapters x 5 Levels = 25) ---
-	level_panel = _make_centered_panel(560)
+	# --- CHAPTER & LEVEL SELECT PANEL (8 Chapters x 5 Levels = 40, GRID STYLE!) ---
+	level_panel = _make_centered_panel(620)
 	var lvl_vbox := VBoxContainer.new()
 	lvl_vbox.add_theme_constant_override("separation", 10)
 	level_panel.add_child(lvl_vbox)
@@ -659,22 +661,23 @@ func _build_ui() -> void:
 	lvl_title.modulate = accent_color
 	lvl_vbox.add_child(lvl_title)
 
-	# 5 Nepali City Chapter tabs
+	# 4x2 Nepali City Chapter Grid (8 Chapters!)
 	var chapters_lib = load("res://scripts/chapters_data.gd")
-	var ch_row := HBoxContainer.new()
-	ch_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	ch_row.add_theme_constant_override("separation", 6)
-	lvl_vbox.add_child(ch_row)
+	var ch_grid := GridContainer.new()
+	ch_grid.columns = 4
+	ch_grid.add_theme_constant_override("h_separation", 6)
+	ch_grid.add_theme_constant_override("v_separation", 6)
+	lvl_vbox.add_child(ch_grid)
 
 	for ch_info in chapters_lib.CHAPTER_LIST:
 		var ch_num: int = int(ch_info["num"])
 		var cbtn := Button.new()
 		cbtn.text = str(ch_info["city"])
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cbtn.custom_minimum_size = Vector2(0, 36)
+		cbtn.custom_minimum_size = Vector2(0, 34)
 		_style_button(cbtn, ch_num == selected_chapter)
 		cbtn.pressed.connect(func(): ui_clicked.emit(); _on_chapter_picked(ch_num))
-		ch_row.add_child(cbtn)
+		ch_grid.add_child(cbtn)
 		chapter_buttons[ch_num] = cbtn
 
 	chapter_subtitle_label = Label.new()
@@ -682,14 +685,20 @@ func _build_ui() -> void:
 	chapter_subtitle_label.modulate = Color(0.76, 0.90, 1.0)
 	lvl_vbox.add_child(chapter_subtitle_label)
 
-	# 5 Level buttons inside the active chapter (slots 1..5)
+	# Clean Grid-Style 5-Level cards inside the active chapter
+	var lvl_grid := GridContainer.new()
+	lvl_grid.columns = 2
+	lvl_grid.add_theme_constant_override("h_separation", 8)
+	lvl_grid.add_theme_constant_override("v_separation", 8)
+	lvl_vbox.add_child(lvl_grid)
 	for slot in range(1, 6):
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 42)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(260, 56)
 		_style_button(btn, false)
 		var slot_copy: int = slot
 		btn.pressed.connect(func(): ui_clicked.emit(); _on_chapter_level_picked(slot_copy))
-		lvl_vbox.add_child(btn)
+		lvl_grid.add_child(btn)
 		level_buttons[slot] = btn
 
 	var lvl_back := Button.new()
@@ -1212,10 +1221,10 @@ func _build_ui() -> void:
 	var about_body := Label.new()
 	about_body.text = (
 		"MOUNTAIN CLIMBER\n" +
-		"Created by: jay-sambhu\n\n" +
-		"A lightweight 3D Himalayan climbing adventure inspired by Nepal's iconic Annapurna Trail — from Pokhara through Nayapul, Ulleri, Ghorepani, and Tadapani to Poon Hill Summit.\n\n" +
-		"Built with Godot 4 (GL Compatibility) & GDScript so it runs smoothly on web browsers and laptops.\n\n" +
-		"All sound effects and flags are generated procedurally with original, copyright-free code."
+		"Created by: Aashish (jay-sambhu)\n\n" +
+		"Born in the heart of Nepal's Himalayas, Mountain Climber takes you across 8 iconic real-world trekking chapters and 40 handcrafted stages — from Pokhara & Dharan to Lukla, Langtang, Jomsom, Manang, Dolpo, and Ilam.\n\n" +
+		"Features: 48 Asian Country Flags, 360° Expedition Backpacks, Rudraksha Rarity Store (Common, Rare, Mythic & Legendary gear), Nepali Temples & Jholunge Pool bridges, 3D Khola rivers, seasonal Nepal Ritu weather, and Ultra Graphics.\n\n" +
+		"Built with Godot 4 (GL Compatibility) & 100% original procedural DSP audio — crafted for smooth play on laptops, mobile phones, and the web."
 	)
 	about_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1228,6 +1237,42 @@ func _build_ui() -> void:
 	_style_button(about_back, true)
 	about_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
 	about_vbox.add_child(about_back)
+
+	# --- GLOBAL RANKING SIDEBAR (visible beside Start Menu on landscape screens) ---
+	ranking_panel = PanelContainer.new()
+	ranking_panel.custom_minimum_size = Vector2(246, 0)
+	ranking_panel.anchor_left = 1.0
+	ranking_panel.anchor_right = 1.0
+	ranking_panel.anchor_top = 0.5
+	ranking_panel.anchor_bottom = 0.5
+	ranking_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ranking_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	ranking_panel.offset_left = -266
+	ranking_panel.offset_right = -18
+	ranking_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.15, 0.86)))
+	add_child(ranking_panel)
+
+	var r_vbox := VBoxContainer.new()
+	r_vbox.add_theme_constant_override("separation", 6)
+	ranking_panel.add_child(r_vbox)
+
+	var r_title := Label.new()
+	r_title.text = "GLOBAL RANKING"
+	r_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	r_title.add_theme_font_size_override("font_size", 16)
+	r_title.modulate = YELLOW_ACCENT
+	r_vbox.add_child(r_title)
+
+	var r_sub := Label.new()
+	r_sub.text = "Levels x100 + Rudraksha x10 + Speed"
+	r_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	r_sub.add_theme_font_size_override("font_size", 10)
+	r_sub.modulate = Color(0.68, 0.78, 0.90)
+	r_vbox.add_child(r_sub)
+
+	ranking_list_vbox = VBoxContainer.new()
+	ranking_list_vbox.add_theme_constant_override("separation", 4)
+	r_vbox.add_child(ranking_list_vbox)
 
 
 func _build_3d_bag_preview(vp: SubViewport) -> void:
@@ -1396,18 +1441,23 @@ func _refresh_boot_ui() -> void:
 	for boot_id in boot_buttons.keys():
 		var btn: Button = boot_buttons[boot_id]
 		var info: Dictionary = gear.get_boot_info(boot_id)
+		var r_info: Dictionary = gear.get_rarity_info(str(info.get("rarity", "common")))
+		var r_label: String = str(r_info["label"])
+		var r_col: Color = r_info["color"]
 		if owned_boots.has(boot_id):
-			btn.text = str(info["name"])
+			btn.text = "%s  [%s]" % [str(info["name"]), r_label]
 			if boot_id == selected_boot_id:
 				btn.icon = _icon_check
 				_style_button(btn, true)
 			else:
 				btn.icon = null
 				_style_button(btn, false)
+				btn.add_theme_color_override("font_color", r_col)
 		else:
 			btn.icon = gear.get_rudraksha_icon()
-			btn.text = "%s  (%d)" % [info["name"], int(info["price"])]
+			btn.text = "%s [%s] (%d)" % [info["name"], r_label, int(info["price"])]
 			_style_button(btn, false)
+			btn.add_theme_color_override("font_color", r_col)
 
 
 func _refresh_glove_ui() -> void:
@@ -1415,18 +1465,23 @@ func _refresh_glove_ui() -> void:
 	for glove_id in glove_buttons.keys():
 		var btn: Button = glove_buttons[glove_id]
 		var info: Dictionary = gear.get_glove_info(glove_id)
+		var r_info: Dictionary = gear.get_rarity_info(str(info.get("rarity", "common")))
+		var r_label: String = str(r_info["label"])
+		var r_col: Color = r_info["color"]
 		if owned_gloves.has(glove_id):
-			btn.text = str(info["name"])
+			btn.text = "%s  [%s]" % [str(info["name"]), r_label]
 			if glove_id == selected_glove_id:
 				btn.icon = _icon_check
 				_style_button(btn, true)
 			else:
 				btn.icon = null
 				_style_button(btn, false)
+				btn.add_theme_color_override("font_color", r_col)
 		else:
 			btn.icon = gear.get_rudraksha_icon()
-			btn.text = "%s  (%d)" % [info["name"], int(info["price"])]
+			btn.text = "%s [%s] (%d)" % [info["name"], r_label, int(info["price"])]
 			_style_button(btn, false)
+			btn.add_theme_color_override("font_color", r_col)
 
 
 func _on_level_picked(level_num: int) -> void:
@@ -1532,6 +1587,8 @@ func _hide_all() -> void:
 		help_panel.visible = false
 	if about_panel:
 		about_panel.visible = false
+	if ranking_panel:
+		ranking_panel.visible = false
 	if settings_gear_btn:
 		settings_gear_btn.visible = false
 
@@ -1548,7 +1605,7 @@ func show_settings() -> void:
 	settings_sens_slider.value = mouse_sens
 	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
 	var flag_lib = load("res://scripts/flag_library.gd")
-	settings_stats_label.text = "Unlocked: %d/25  •  Flag: %s  •  Bag: %s" % [
+	settings_stats_label.text = "Unlocked: %d/40  •  Flag: %s  •  Bag: %s" % [
 		unlocked_level,
 		flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"),
 		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
@@ -1926,10 +1983,70 @@ func show_menu() -> void:
 	else:
 		best_label.text = "Best Time: --:--"
 	menu_panel.visible = true
+	_refresh_ranking_ui()
+	if ranking_panel:
+		var vp_w: float = get_viewport().get_visible_rect().size.x
+		ranking_panel.visible = vp_w >= 860.0
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
 	if menu_play_btn:
 		menu_play_btn.call_deferred("grab_focus")
+
+
+func _refresh_ranking_ui() -> void:
+	if ranking_list_vbox == null:
+		return
+	for ch in ranking_list_vbox.get_children():
+		ch.queue_free()
+	var lb = load("res://scripts/leaderboard_manager.gd")
+	var flag_lib = load("res://scripts/flag_library.gd")
+	var cleared: int = maxi(0, unlocked_level - 1)
+	var rows: Array = lb.get_rankings(player_name, selected_flag_id, cleared, rudraksha, best_time)
+	var shown: int = mini(rows.size(), 6)
+	var has_player_in_top: bool = false
+	for i in range(shown):
+		var e: Dictionary = rows[i]
+		if bool(e["is_player"]):
+			has_player_in_top = true
+		ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
+	if not has_player_in_top:
+		for e in rows:
+			if bool(e["is_player"]):
+				var sep := HSeparator.new()
+				ranking_list_vbox.add_child(sep)
+				ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
+				break
+
+
+func _make_rank_row(entry: Dictionary, flag_lib) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var is_p: bool = bool(entry["is_player"])
+	var r_lbl := Label.new()
+	r_lbl.text = "#%d" % int(entry["rank"])
+	r_lbl.custom_minimum_size = Vector2(26, 0)
+	r_lbl.add_theme_font_size_override("font_size", 12)
+	r_lbl.modulate = YELLOW_ACCENT if is_p else Color(0.76, 0.84, 0.94)
+	row.add_child(r_lbl)
+	var f_tex := TextureRect.new()
+	f_tex.texture = flag_lib.get_flag_texture(str(entry["flag_id"]))
+	f_tex.custom_minimum_size = Vector2(22, 15)
+	f_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	f_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(f_tex)
+	var n_lbl := Label.new()
+	n_lbl.text = str(entry["name"])
+	n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	n_lbl.clip_text = true
+	n_lbl.add_theme_font_size_override("font_size", 12)
+	n_lbl.modulate = YELLOW_ACCENT if is_p else Color(0.92, 0.95, 0.99)
+	row.add_child(n_lbl)
+	var s_lbl := Label.new()
+	s_lbl.text = str(int(entry["score"]))
+	s_lbl.add_theme_font_size_override("font_size", 12)
+	s_lbl.modulate = YELLOW_ACCENT if is_p else Color(0.72, 0.88, 1.0)
+	row.add_child(s_lbl)
+	return row
 
 
 func show_levels() -> void:
@@ -1991,9 +2108,9 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 	var ch_num: int = int(cfg["chapter_num"])
 	var lv_in_ch: int = int(cfg["level_in_chapter"])
 	finish_next_btn.text = "Next Level"
-	if level_num >= 25:
+	if level_num >= 40:
 		finish_title_label.text = "CONGRATULATIONS!"
-		finish_sub_label.text = "You conquered all 5 Nepal Chapters!"
+		finish_sub_label.text = "You conquered all 8 Nepal Chapters!"
 		finish_next_btn.visible = false
 		var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
 		if is_new_best:

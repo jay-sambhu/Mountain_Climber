@@ -1,10 +1,10 @@
 class_name ChaptersData
 extends RefCounted
 
-# 5 Real-World Nepal Chapters, 5 Levels Each (25 Levels Total + Level 0 Tutorial)
-const TOTAL_CHAPTERS: int = 5
+# 8 Real-World Nepal Chapters, 5 Levels Each (40 Levels Total + Level 0 Tutorial)
+const TOTAL_CHAPTERS: int = 8
 const LEVELS_PER_CHAPTER: int = 5
-const TOTAL_LEVELS: int = 25
+const TOTAL_LEVELS: int = 40
 
 const CHAPTER_LIST: Array[Dictionary] = [
 	{"num": 1, "city": "Pokhara", "region": "Annapurna Trail"},
@@ -12,6 +12,9 @@ const CHAPTER_LIST: Array[Dictionary] = [
 	{"num": 3, "city": "Lukla", "region": "Solukhumbu"},
 	{"num": 4, "city": "Langtang", "region": "Rasuwa Valley"},
 	{"num": 5, "city": "Jomsom", "region": "Mustang Pass"},
+	{"num": 6, "city": "Manang", "region": "Annapurna Circuit"},
+	{"num": 7, "city": "Dolpo", "region": "Shey Phoksundo"},
+	{"num": 8, "city": "Ilam", "region": "Eastern Tea Hills"},
 ]
 
 const TUTORIAL_CONFIG: Dictionary = {
@@ -86,6 +89,24 @@ static func get_level_config(global_level: int) -> Dictionary:
 		23: ["Muktinath", "Chongur", "Ranipauwa", "alpine", -1, ""],
 		24: ["Ranipauwa", "High Camp", "Thorong Phedi", "snow", -1, ""],
 		25: ["Thorong Phedi", "Ridge Crest", "Thorong La Pass", "snow", -1, ""],
+		# Chapter 6: Manang (Annapurna Circuit)
+		26: ["Chame", "Dhukur Pokhari", "Pisang", "mixed", 11, "Marsyangdi"],
+		27: ["Pisang", "Ghyaru", "Braga", "rocky", -1, ""],
+		28: ["Braga", "Ngawal", "Manang", "rocky", -1, ""],
+		29: ["Manang", "Gunsang", "Yak Kharka", "alpine", -1, ""],
+		30: ["Yak Kharka", "Base Camp", "Tilicho Lake", "snow", -1, ""],
+		# Chapter 7: Dolpo (Shey Phoksundo)
+		31: ["Dunai", "Sulighat", "Chhepka", "green", -1, ""],
+		32: ["Chhepka", "Rechi", "Jharana", "mixed", 12, "Phoksundo Khola"],
+		33: ["Jharana", "Waterfall Trail", "Ringmo", "rocky", -1, ""],
+		34: ["Ringmo", "Lake Shore", "Shey Phoksundo", "alpine", -1, ""],
+		35: ["Shey Phoksundo", "Kang La", "Shey Gompa", "snow", -1, ""],
+		# Chapter 8: Ilam (Eastern Tea Hills)
+		36: ["Kanyam", "Tea Garden", "Fikkal", "green", -1, ""],
+		37: ["Fikkal", "Antu Danda", "Shree Antu", "green", -1, ""],
+		38: ["Shree Antu", "Jasbire", "Mai Pokhari", "mixed", 11, "Mai Khola"],
+		39: ["Mai Pokhari", "Gairibas", "Kalpokhari", "rocky", -1, ""],
+		40: ["Kalpokhari", "Bikhaybhanjyang", "Sandakpur", "alpine", -1, ""],
 	}
 
 	var r: Array = routes[g]
