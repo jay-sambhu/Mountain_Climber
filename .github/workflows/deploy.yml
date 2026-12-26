@@ -1,0 +1,79 @@
+name: Build & Deploy Web (itch.io + CrazyGames Artifact)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'store_assets/**'
+      - '**.md'
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_RELEASE_NAME: 4.8.stable
+  ITCH_TARGET: jay-sambhu/mountain-climber:html5
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot & Export Templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web
+
+      - name: Install Godot and Export Templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot ~/.local/share/godot/export_templates/${GODOT_RELEASE_NAME}
+          echo "Downloading Godot ${GODOT_VERSION}..."
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          mv /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 /tmp/godot/godot
+          chmod +x /tmp/godot/godot
+          rm /tmp/godot.zip
+
+          echo "Downloading Export Templates ${GODOT_VERSION}..."
+          curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j /tmp/templates.tpz "templates/web_*" -d ~/.local/share/godot/export_templates/${GODOT_RELEASE_NAME}
+          unzip -q -j /tmp/templates.tpz "templates/version.txt" -d ~/.local/share/godot/export_templates/${GODOT_RELEASE_NAME} || true
+          rm /tmp/templates.tpz
+
+      - name: Export Web (CrazyGames) build
+        run: |
+          mkdir -p build/web
+          /tmp/godot/godot --headless --export-release "Web (CrazyGames)" build/web/index.html
+          ls -lh build/web
+
+      - name: Create CrazyGames-ready ZIP artifact
+        run: |
+          cd build/web && zip -r ../mountain-climber-web.zip .
+          ls -lh ../mountain-climber-web.zip
+
+      - name: Upload CrazyGames ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mountain-climber-web
+          path: build/mountain-climber-web.zip
+
+      - name: Deploy to itch.io with butler
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "BUTLER_API_KEY secret is not set yet. Add it in GitHub Repo -> Settings -> Secrets and variables -> Actions to enable automatic itch.io deploys."
+            exit 0
+          fi
+          curl -fsSL -o /tmp/butler.zip "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default"
+          unzip -q /tmp/butler.zip -d /tmp/butler
+          chmod +x /tmp/butler/butler
+          /tmp/butler/butler push build/web "${ITCH_TARGET}"
+          echo "Successfully deployed to https://jay-sambhu.itch.io/mountain-climber !"
