@@ -29,6 +29,9 @@ var controls_enabled: bool = false
 var celebrating: bool = false
 var celebrate_time: float = 0.0
 var dynamic_fall_y: float = -12.0
+var touch_move: Vector2 = Vector2.ZERO
+var touch_sprint: bool = false
+var touch_jump_queued: bool = false
 
 
 func _ready() -> void:
@@ -73,6 +76,24 @@ func _ensure_extra_controls() -> void:
 
 func set_mouse_sensitivity(val: float) -> void:
 	mouse_sensitivity = clamp(val, 0.001, 0.008)
+
+
+func set_touch_move(dir: Vector2) -> void:
+	touch_move = dir
+
+
+func set_touch_sprint(active: bool) -> void:
+	touch_sprint = active
+
+
+func trigger_touch_jump() -> void:
+	touch_jump_queued = true
+
+
+func rotate_camera_by(dx: float, dy: float) -> void:
+	camera_pivot.rotate_y(-dx * mouse_sensitivity)
+	pitch = clamp(pitch - dy * mouse_sensitivity, deg_to_rad(-65.0), deg_to_rad(25.0))
+	spring_arm.rotation.x = pitch
 
 
 func _setup_bag_patch() -> void:
@@ -162,9 +183,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		camera_pivot.rotate_y(-event.relative.x * mouse_sensitivity)
-		pitch = clamp(pitch - event.relative.y * mouse_sensitivity, deg_to_rad(-65.0), deg_to_rad(25.0))
-		spring_arm.rotation.x = pitch
+		rotate_camera_by(event.relative.x, event.relative.y)
+	elif event is InputEventScreenDrag:
+		rotate_camera_by(event.relative.x * 1.6, event.relative.y * 1.6)
 
 
 func _physics_process(delta: float) -> void:
@@ -196,19 +217,23 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	# Jump
-	if Input.is_action_just_pressed("jump") and is_on_floor():
+	# Jump (keyboard Space OR touch JUMP button)
+	var wants_jump: bool = Input.is_action_just_pressed("jump") or touch_jump_queued
+	touch_jump_queued = false
+	if wants_jump and is_on_floor():
 		velocity.y = jump_velocity
 		jumped.emit()
 
-	# Movement relative to camera yaw
+	# Movement relative to camera yaw (keyboard WASD/Arrows OR touch D-pad)
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	if touch_move.length_squared() > 0.01:
+		input_dir = touch_move
 	var cam_basis: Basis = camera_pivot.global_transform.basis
 	var direction: Vector3 = cam_basis * Vector3(input_dir.x, 0.0, input_dir.y)
 	direction.y = 0.0
 	direction = direction.normalized()
 
-	var is_sprinting: bool = Input.is_action_pressed("sprint") or Input.is_key_pressed(KEY_SHIFT)
+	var is_sprinting: bool = Input.is_action_pressed("sprint") or Input.is_key_pressed(KEY_SHIFT) or touch_sprint
 	var current_speed: float = sprint_speed if is_sprinting else move_speed
 
 	if direction != Vector3.ZERO:

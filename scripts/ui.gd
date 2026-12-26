@@ -9,6 +9,9 @@ signal login_changed(player_name: String)
 signal flag_selected(flag_id: String)
 signal bag_selected(bag_id: String)
 signal sensitivity_changed(val: float)
+signal touch_move_changed(dir: Vector2)
+signal touch_jump_pressed
+signal touch_sprint_changed(active: bool)
 signal mute_toggled
 signal ui_clicked
 
@@ -30,11 +33,11 @@ const PACK_TINTS: Dictionary = {
 
 const LEVEL_LABELS: Array[Dictionary] = [
 	{"num": 0, "name": "Tutorial: Practice Trail", "diff": "Learn"},
-	{"num": 1, "name": "Level 1: Pokhara → Nayapul", "diff": "Easy"},
-	{"num": 2, "name": "Level 2: Nayapul → Ulleri", "diff": "Easy-Med"},
-	{"num": 3, "name": "Level 3: Ulleri → Ghorepani", "diff": "Medium"},
-	{"num": 4, "name": "Level 4: Ghorepani → Tadapani", "diff": "Hard"},
-	{"num": 5, "name": "Level 5: Tadapani → Poon Hill", "diff": "Master"},
+	{"num": 1, "name": "Level 1: Pokhara to Nayapul", "diff": "Easy"},
+	{"num": 2, "name": "Level 2: Nayapul to Ulleri", "diff": "Easy-Med"},
+	{"num": 3, "name": "Level 3: Ulleri to Ghorepani", "diff": "Medium"},
+	{"num": 4, "name": "Level 4: Ghorepani to Tadapani", "diff": "Hard"},
+	{"num": 5, "name": "Level 5: Tadapani to Poon Hill", "diff": "Master"},
 ]
 
 var player_name: String = ""
@@ -90,9 +93,15 @@ var settings_name_input: LineEdit
 var settings_sens_slider: HSlider
 var settings_sens_label: Label
 var settings_mute_btn: Button
+var settings_touch_btn: Button
 var settings_stats_label: Label
 var help_panel: PanelContainer
 var about_panel: PanelContainer
+var touch_controls_root: Control
+var touch_enabled: bool = false
+var _touch_dir: Vector2 = Vector2.ZERO
+var _icon_check: ImageTexture
+var _icon_play: ImageTexture
 
 var pause_panel: PanelContainer
 var finish_panel: PanelContainer
@@ -103,6 +112,9 @@ var finish_next_btn: Button
 
 
 func _ready() -> void:
+	touch_enabled = DisplayServer.is_touchscreen_available()
+	_icon_check = _create_check_icon()
+	_icon_play = _create_play_icon()
 	_load_profile()
 	_build_ui()
 	flag_selected.emit(selected_flag_id)
@@ -255,7 +267,7 @@ func _build_ui() -> void:
 	login_panel.add_child(login_vbox)
 
 	var login_badge := Label.new()
-	login_badge.text = "▲  ANNAPURNA EXPEDITION  ▲"
+	login_badge.text = "ANNAPURNA EXPEDITION"
 	login_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	login_badge.add_theme_font_size_override("font_size", 12)
 	login_badge.modulate = YELLOW_ACCENT
@@ -300,7 +312,7 @@ func _build_ui() -> void:
 	menu_panel.add_child(menu_vbox)
 
 	var menu_badge := Label.new()
-	menu_badge.text = "▲  ANNAPURNA TRAIL  •  5 STAGES  ▲"
+	menu_badge.text = "ANNAPURNA TRAIL  •  5 STAGES"
 	menu_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_badge.add_theme_font_size_override("font_size", 12)
 	menu_badge.modulate = YELLOW_ACCENT
@@ -416,7 +428,7 @@ func _build_ui() -> void:
 	nav_row.add_child(about_btn)
 
 	var controls_hint := Label.new()
-	controls_hint.text = "WASD / Arrows: Move  •  Space: Jump  •  Shift+W/↑: Stairs  •  Esc: Pause"
+	controls_hint.text = "WASD / Arrows: Move  •  Space: Jump  •  Shift+W/Up: Stairs  •  Esc: Pause"
 	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls_hint.add_theme_font_size_override("font_size", 11)
 	controls_hint.modulate = Color(0.75, 0.80, 0.88)
@@ -625,6 +637,8 @@ func _build_ui() -> void:
 	toast_label.visible = false
 	hud_root.add_child(toast_label)
 
+	_build_touch_controls()
+
 	# --- PAUSE PANEL ---
 	pause_panel = _make_centered_panel(320)
 	var pause_vbox := VBoxContainer.new()
@@ -794,6 +808,13 @@ func _build_ui() -> void:
 	settings_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	set_vbox.add_child(settings_mute_btn)
 
+	settings_touch_btn = Button.new()
+	settings_touch_btn.text = "Touch Controls: ON" if touch_enabled else "Touch Controls: OFF"
+	settings_touch_btn.custom_minimum_size = Vector2(0, 38)
+	_style_button(settings_touch_btn, false)
+	settings_touch_btn.pressed.connect(_on_toggle_touch_controls)
+	set_vbox.add_child(settings_touch_btn)
+
 	var set_close := Button.new()
 	set_close.text = "Back"
 	set_close.custom_minimum_size = Vector2(0, 38)
@@ -816,16 +837,16 @@ func _build_ui() -> void:
 
 	var help_body := Label.new()
 	help_body.text = (
-		"•  W / ↑ (Up Arrow)  —  Move Forward\n" +
-		"•  S / ↓ (Down Arrow)  —  Move Backward\n" +
-		"•  A / ← (Left Arrow)  —  Move Left\n" +
-		"•  D / → (Right Arrow)  —  Move Right\n" +
+		"•  W / Up Arrow  —  Move Forward\n" +
+		"•  S / Down Arrow  —  Move Backward\n" +
+		"•  A / Left Arrow  —  Move Left\n" +
+		"•  D / Right Arrow  —  Move Right\n" +
 		"•  SPACE  —  Jump over gaps & obstacles\n" +
-		"•  SHIFT + W / ↑  —  Sprint & Climb Stone Stairs (Sidi)\n" +
-		"•  MOUSE  —  Look around (Click screen to capture)\n" +
+		"•  SHIFT + W / Up  —  Sprint & Climb Stone Stairs (Sidi)\n" +
+		"•  MOUSE / TOUCH DRAG  —  Look around\n" +
 		"•  ESC  —  Pause game & free mouse cursor\n" +
 		"•  BASE CAMP STORE  —  Choose Asian Flags & 360° Bags\n" +
-		"•  Gear Icon (Top-Right)  —  Profile, Sound & Mouse Sensitivity\n" +
+		"•  Gear Icon (Top-Right)  —  Profile, Sound, Touch & Sensitivity\n" +
 		"•  Menu Keys  —  Up/Down Arrows & Enter to select"
 	)
 	help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -988,12 +1009,13 @@ func _refresh_level_ui() -> void:
 		var btn: Button = level_buttons[num]
 		var unlocked: bool = num <= unlocked_level
 		if unlocked:
-			var mark: String = "► " if num == selected_level else ""
-			btn.text = "%s%s  [%s]" % [mark, info["name"], info["diff"]]
+			btn.text = "%s  [%s]" % [info["name"], info["diff"]]
+			btn.icon = _icon_play if num == selected_level else null
 			btn.disabled = false
 			btn.add_theme_color_override("font_color", YELLOW_ACCENT if num == selected_level else Color(0.92, 0.95, 0.99))
 		else:
 			btn.text = "[LOCKED] %s  [%s]" % [info["name"], info["diff"]]
+			btn.icon = null
 			btn.disabled = true
 
 
@@ -1007,12 +1029,13 @@ func _refresh_flag_ui() -> void:
 	for fid in store_buttons.keys():
 		var btn: Button = store_buttons[fid]
 		var label_name: String = str(flag_lib.FLAG_NAMES.get(fid, fid))
+		btn.text = label_name
 		if fid == selected_flag_id:
-			btn.text = "✓ %s" % label_name
+			btn.icon = _icon_check
 			btn.add_theme_color_override("font_color", YELLOW_ACCENT)
 			_style_button(btn, true)
 		else:
-			btn.text = label_name
+			btn.icon = null
 			_style_button(btn, false)
 
 
@@ -1030,11 +1053,12 @@ func _refresh_bag_ui() -> void:
 	for bid in bag_buttons.keys():
 		var btn: Button = bag_buttons[bid]
 		var label_name: String = str(flag_lib.FLAG_NAMES.get(bid, bid))
+		btn.text = label_name
 		if bid == selected_bag_id:
-			btn.text = "✓ %s" % label_name
+			btn.icon = _icon_check
 			_style_button(btn, true)
 		else:
-			btn.text = label_name
+			btn.icon = null
 			_style_button(btn, false)
 
 
@@ -1159,13 +1183,165 @@ func _create_gear_icon() -> ImageTexture:
 			var p := Vector2(float(x), float(y)) - c
 			var r: float = p.length()
 			var ang: float = atan2(p.y, p.x)
-			# 8 rounded gear teeth
 			var tooth: float = 1.0 if cos(ang * 8.0) > 0.2 else 0.0
 			var outer_r: float = 10.6 + tooth * 3.2
 			var inner_r: float = 5.0
 			if r <= outer_r and r >= inner_r:
 				img.set_pixel(x, y, fg)
 	return ImageTexture.create_from_image(img)
+
+
+func _create_check_icon() -> ImageTexture:
+	var size: int = 24
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var fg := YELLOW_ACCENT
+	for y in range(size):
+		for x in range(size):
+			var d1: float = abs((float(y) - 12.0) - (float(x) - 4.0) * 1.05)
+			var in1: bool = (x >= 4 and x <= 10 and d1 <= 1.7)
+			var d2: float = abs((float(y) - 18.0) + (float(x) - 9.0) * 1.05)
+			var in2: bool = (x >= 9 and x <= 20 and d2 <= 1.7)
+			if in1 or in2:
+				img.set_pixel(x, y, fg)
+	return ImageTexture.create_from_image(img)
+
+
+func _create_play_icon() -> ImageTexture:
+	var size: int = 24
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var fg := YELLOW_ACCENT
+	for y in range(4, 20):
+		var span: float = 1.0 - abs(float(y) - 11.5) / 8.0
+		var max_x: int = 6 + int(span * 12.0)
+		for x in range(6, max_x):
+			img.set_pixel(x, y, fg)
+	return ImageTexture.create_from_image(img)
+
+
+func _create_arrow_icon(dir_name: String) -> ImageTexture:
+	var size: int = 28
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var fg := YELLOW_ACCENT
+	for y in range(size):
+		for x in range(size):
+			var fx: float = float(x)
+			var fy: float = float(y)
+			var hit: bool = false
+			if dir_name == "up":
+				hit = (fy >= 6 and fy <= 22) and abs(fx - 13.5) <= (fy - 5.0) * 0.65
+			elif dir_name == "down":
+				hit = (fy >= 6 and fy <= 22) and abs(fx - 13.5) <= (23.0 - fy) * 0.65
+			elif dir_name == "left":
+				hit = (fx >= 6 and fx <= 22) and abs(fy - 13.5) <= (fx - 5.0) * 0.65
+			else:
+				hit = (fx >= 6 and fx <= 22) and abs(fy - 13.5) <= (23.0 - fx) * 0.65
+			if hit:
+				img.set_pixel(x, y, fg)
+	return ImageTexture.create_from_image(img)
+
+
+func _build_touch_controls() -> void:
+	touch_controls_root = Control.new()
+	touch_controls_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	touch_controls_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_controls_root.visible = touch_enabled
+	hud_root.add_child(touch_controls_root)
+
+	# Bottom-left translucent D-pad with crisp procedural arrows
+	var pad := Control.new()
+	pad.anchor_left = 0.0
+	pad.anchor_right = 0.0
+	pad.anchor_top = 1.0
+	pad.anchor_bottom = 1.0
+	pad.offset_left = 20
+	pad.offset_top = -188
+	pad.offset_right = 188
+	pad.offset_bottom = -20
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_controls_root.add_child(pad)
+
+	var dpad_specs: Array[Dictionary] = [
+		{"dir": "up", "vec": Vector2(0, -1), "pos": Vector2(58, 0)},
+		{"dir": "down", "vec": Vector2(0, 1), "pos": Vector2(58, 112)},
+		{"dir": "left", "vec": Vector2(-1, 0), "pos": Vector2(0, 56)},
+		{"dir": "right", "vec": Vector2(1, 0), "pos": Vector2(116, 56)},
+	]
+	for spec in dpad_specs:
+		var b := Button.new()
+		b.position = spec["pos"]
+		b.custom_minimum_size = Vector2(54, 54)
+		b.focus_mode = Control.FOCUS_NONE
+		b.icon = _create_arrow_icon(spec["dir"])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = true
+		b.modulate = Color(1, 1, 1, 0.78)
+		_style_button(b, false)
+		var v: Vector2 = spec["vec"]
+		b.button_down.connect(func(): _on_touch_dir_down(v))
+		b.button_up.connect(func(): _on_touch_dir_up(v))
+		pad.add_child(b)
+
+	# Bottom-right action buttons: JUMP & RUN (sprint/stairs)
+	var run_btn := Button.new()
+	run_btn.text = "RUN"
+	run_btn.focus_mode = Control.FOCUS_NONE
+	run_btn.anchor_left = 1.0
+	run_btn.anchor_right = 1.0
+	run_btn.anchor_top = 1.0
+	run_btn.anchor_bottom = 1.0
+	run_btn.offset_left = -168
+	run_btn.offset_right = -98
+	run_btn.offset_top = -86
+	run_btn.offset_bottom = -24
+	run_btn.modulate = Color(1, 1, 1, 0.82)
+	_style_button(run_btn, false)
+	run_btn.button_down.connect(func(): touch_sprint_changed.emit(true))
+	run_btn.button_up.connect(func(): touch_sprint_changed.emit(false))
+	touch_controls_root.add_child(run_btn)
+
+	var jump_btn := Button.new()
+	jump_btn.text = "JUMP"
+	jump_btn.focus_mode = Control.FOCUS_NONE
+	jump_btn.anchor_left = 1.0
+	jump_btn.anchor_right = 1.0
+	jump_btn.anchor_top = 1.0
+	jump_btn.anchor_bottom = 1.0
+	jump_btn.offset_left = -90
+	jump_btn.offset_right = -18
+	jump_btn.offset_top = -120
+	jump_btn.offset_bottom = -24
+	jump_btn.modulate = Color(1, 1, 1, 0.88)
+	_style_button(jump_btn, true)
+	jump_btn.pressed.connect(func(): touch_jump_pressed.emit())
+	touch_controls_root.add_child(jump_btn)
+
+
+func _on_touch_dir_down(v: Vector2) -> void:
+	_touch_dir = (_touch_dir + v).clamp(Vector2(-1, -1), Vector2(1, 1))
+	touch_move_changed.emit(_touch_dir.normalized())
+
+
+func _on_touch_dir_up(v: Vector2) -> void:
+	_touch_dir = Vector2(
+		0.0 if v.x != 0.0 else _touch_dir.x,
+		0.0 if v.y != 0.0 else _touch_dir.y
+	)
+	touch_move_changed.emit(_touch_dir.normalized())
+
+
+func _on_toggle_touch_controls() -> void:
+	touch_enabled = not touch_enabled
+	if touch_controls_root:
+		touch_controls_root.visible = touch_enabled
+	if settings_touch_btn:
+		settings_touch_btn.text = "Touch Controls: ON" if touch_enabled else "Touch Controls: OFF"
+	if not touch_enabled:
+		_touch_dir = Vector2.ZERO
+		touch_move_changed.emit(Vector2.ZERO)
+		touch_sprint_changed.emit(false)
 
 
 func _focus_first(node: Node) -> bool:

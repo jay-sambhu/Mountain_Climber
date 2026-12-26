@@ -29,7 +29,7 @@ const LEVEL_CONFIGS: Dictionary = {
 		"slope_scale": 0.14,
 	},
 	1: {
-		"title": "Level 1: Pokhara → Nayapul",
+		"title": "Level 1: Pokhara to Nayapul",
 		"start_name": "Pokhara",
 		"mid_name": "Birethanti",
 		"end_name": "Nayapul",
@@ -47,7 +47,7 @@ const LEVEL_CONFIGS: Dictionary = {
 		"slope_scale": 0.14,
 	},
 	2: {
-		"title": "Level 2: Nayapul → Ulleri",
+		"title": "Level 2: Nayapul to Ulleri",
 		"start_name": "Nayapul",
 		"mid_name": "Tirkhedhunga",
 		"end_name": "Ulleri",
@@ -65,7 +65,7 @@ const LEVEL_CONFIGS: Dictionary = {
 		"slope_scale": 0.21,
 	},
 	3: {
-		"title": "Level 3: Ulleri → Ghorepani",
+		"title": "Level 3: Ulleri to Ghorepani",
 		"start_name": "Ulleri",
 		"mid_name": "Banthanti",
 		"end_name": "Ghorepani",
@@ -83,7 +83,7 @@ const LEVEL_CONFIGS: Dictionary = {
 		"slope_scale": 0.23,
 	},
 	4: {
-		"title": "Level 4: Ghorepani → Tadapani",
+		"title": "Level 4: Ghorepani to Tadapani",
 		"start_name": "Ghorepani",
 		"mid_name": "Deurali Pass",
 		"end_name": "Tadapani",
@@ -101,7 +101,7 @@ const LEVEL_CONFIGS: Dictionary = {
 		"slope_scale": 0.25,
 	},
 	5: {
-		"title": "Level 5: Tadapani → Poon Hill",
+		"title": "Level 5: Tadapani to Poon Hill",
 		"start_name": "Tadapani",
 		"mid_name": "Upper Ridge",
 		"end_name": "Poon Hill",
