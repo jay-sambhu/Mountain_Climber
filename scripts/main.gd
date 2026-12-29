@@ -1,6 +1,8 @@
 extends Node3D
 
 const GRAPHICS_PRESETS = preload("res://scripts/assets/graphics_presets.gd")
+const BOT_CLIMBER_SCRIPT = preload("res://scripts/bot_climber.gd")
+const BOT_COUNT: int = 7
 
 enum GameState { MENU, PLAYING, PAUSED, FINISHED }
 
@@ -23,6 +25,8 @@ var last_is_portrait: bool = false
 var fps_check_timer: float = 2.0
 var current_theme: Dictionary = {}
 var weather_particles: CPUParticles3D
+var bot_container: Node3D
+var bot_climbers: Array = []
 
 
 func _ready() -> void:
@@ -85,13 +89,20 @@ func _process(delta: float) -> void:
 		run_time += delta
 		ui.update_hud(current_camp_name, run_time)
 		_update_auto_quality(delta)
-	elif state == GameState.FINISHED and confetti_pops_left > 0:
-		confetti_timer -= delta
-		if confetti_timer <= 0.0:
-			confetti_pops_left -= 1
-			confetti_timer = 1.6
-			sound.play_confetti_bang()
-			hill.spawn_confetti_burst(player.global_position)
+		for b in bot_climbers:
+			if is_instance_valid(b):
+				b.update_bot(delta, hill, player.global_position)
+	elif state == GameState.FINISHED:
+		for b in bot_climbers:
+			if is_instance_valid(b):
+				b.update_bot(delta, hill, player.global_position)
+		if confetti_pops_left > 0:
+			confetti_timer -= delta
+			if confetti_timer <= 0.0:
+				confetti_pops_left -= 1
+				confetti_timer = 1.6
+				sound.play_confetti_bang()
+				hill.spawn_confetti_burst(player.global_position)
 
 
 func _start_level(level_num: int) -> void:
@@ -105,9 +116,38 @@ func _start_level(level_num: int) -> void:
 	hill.update_visibility(player.global_position, player.get_camera_forward(), true)
 	state = GameState.PLAYING
 	_set_obstacles_active(true)
+	_spawn_bot_climbers()
 	ui.show_hud(current_level)
 	player.set_controls_enabled(true)
 	ui.show_toast("Reach %s!" % hill.get_end_camp_name(), Color(1.0, 0.92, 0.45), 2.5)
+
+
+func _spawn_bot_climbers() -> void:
+	if bot_container == null:
+		bot_container = Node3D.new()
+		bot_container.name = "BotClimbers"
+		add_child(bot_container)
+	for b in bot_climbers:
+		if is_instance_valid(b):
+			b.queue_free()
+	bot_climbers.clear()
+
+	# Shuffle generic Nepali & Indian names so every run feels like fresh live players!
+	var pool: Array = BOT_CLIMBER_SCRIPT.BOT_NAMES.duplicate()
+	pool.shuffle()
+	var total_len: float = hill.get_total_length()
+	var lanes: Array[float] = [-3.6, -2.4, -1.2, 1.3, 2.5, 3.6, 0.4]
+	for idx in range(BOT_COUNT):
+		var bot := Node3D.new()
+		bot.set_script(BOT_CLIMBER_SCRIPT)
+		bot_container.add_child(bot)
+		var b_name: String = str(pool[idx % pool.size()])
+		var start_d: float = 1.5 + float(idx) * 2.2
+		var lane: float = lanes[idx % lanes.size()]
+		var spd: float = randf_range(2.9, 5.1)
+		bot.setup(b_name, start_d, lane, spd, total_len)
+		bot.global_position = hill.get_path_point(start_d) + Vector3(lane, 0.0, 0.0)
+		bot_climbers.append(bot)
 
 
 func _start_next_level() -> void:
@@ -139,6 +179,10 @@ func _return_to_menu() -> void:
 	state = GameState.MENU
 	run_time = 0.0
 	confetti_pops_left = 0
+	for b in bot_climbers:
+		if is_instance_valid(b):
+			b.queue_free()
+	bot_climbers.clear()
 	hill.build_level(current_level)
 	_set_obstacles_active(false)
 	current_camp_name = hill.get_start_camp_name()

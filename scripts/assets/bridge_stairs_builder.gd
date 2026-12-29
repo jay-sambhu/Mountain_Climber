@@ -8,7 +8,7 @@ const BRIDGE_RAIL_X: float = 2.52
 const BRIDGE_TOWER_TOP_Y: float = 4.25
 const BRIDGE_CABLE_MID_Y: float = 1.48
 
-const STAIR_PATH_WIDTH: float = 6.5
+const STAIR_PATH_WIDTH: float = 10.5
 
 
 static func build_suspension_bridge(

@@ -4,7 +4,7 @@ signal checkpoint_reached(camp_name: String, spawn_pos: Vector3)
 signal summit_reached
 
 const SEGMENT_LENGTH: float = 5.0
-const PATH_WIDTH: float = 6.5
+const PATH_WIDTH: float = 10.5
 const TREE_BUILDER = preload("res://scripts/assets/tree_builder.gd")
 const TEMPLE_BUILDER = preload("res://scripts/assets/temple_builder.gd")
 const RIVER_BUILDER = preload("res://scripts/assets/river_builder.gd")
@@ -305,6 +305,15 @@ func get_start_position() -> Vector3:
 	return Vector3(0.0, 1.2, 2.5)
 
 
+func get_path_point(dist: float) -> Vector3:
+	var clamped_d: float = clampf(dist, 0.0, float(current_config.get("length", 100)))
+	return Vector3(_path_x(clamped_d), _path_y(clamped_d), -clamped_d)
+
+
+func get_total_length() -> float:
+	return float(current_config.get("length", 100))
+
+
 func get_start_camp_name() -> String:
 	return str(current_config["start_name"])
 
@@ -375,9 +384,9 @@ func _build_hill() -> void:
 	var obs_speed_mult: float = float(current_config["obs_speed_mult"])
 	var allow_gaps: bool = bool(current_config["gaps"])
 
-	# Start base platform
+	# Start base platform (widened for player + 7 fellow AI climbers!)
 	var start_mat: Material = mat_snow if biome == "snow" else (mat_rock if biome == "rocky" else mat_grass)
-	var start_node := _make_box_body(Vector3(0.0, -0.5, 2.0), Vector3(10.5, 1.0, 10.5), Vector3.ZERO, start_mat)
+	var start_node := _make_box_body(Vector3(0.0, -0.5, 2.0), Vector3(14.5, 1.0, 11.5), Vector3.ZERO, start_mat)
 	start_node.name = "StartCamp"
 	var base_boulder := _make_rock_cluster(1.05, mat_rock, mat_rock_dark)
 	base_boulder.position = Vector3(-4.2, 0.35, 3.8)
@@ -500,14 +509,14 @@ func _build_hill() -> void:
 				var tree_scale: float = 0.85 + float(i % 4) * 0.14
 				var snowy: bool = (biome == "alpine") and (dm >= total_len * 0.45)
 				var tree := _make_pine_tree(tree_scale, snowy, i)
-				var shoulder_top_y: float = -1.7 + 0.75 / cos(0.48) - (absf(prop_x) - 5.6) * tan(0.48) - 0.25
+				var shoulder_top_y: float = -1.7 + 0.75 / cos(0.48) - (absf(prop_x) - 7.6) * tan(0.48) - 0.25
 				tree.position = yaw_basis * Vector3(prop_x, shoulder_top_y, 0.0)
 				tree.rotation.y = yaw + float(i) * 1.1
 				seg_root.add_child(tree)
 			if i % 2 == 1:
 				var opp_x: float = -side_sign * (PATH_WIDTH * 0.5 + 1.7)
 				var rock_cluster := _make_rock_cluster(0.75 + float(i % 3) * 0.18, mat_rock, mat_rock_dark)
-				var opp_shoulder_y: float = -1.7 + 0.75 / cos(0.48) - (absf(opp_x) - 5.6) * tan(0.48) - 0.08
+				var opp_shoulder_y: float = -1.7 + 0.75 / cos(0.48) - (absf(opp_x) - 7.6) * tan(0.48) - 0.08
 				rock_cluster.position = yaw_basis * Vector3(opp_x, opp_shoulder_y, 0.0)
 				rock_cluster.rotation.y = yaw + float(i) * 0.8
 				seg_root.add_child(rock_cluster)
@@ -523,7 +532,7 @@ func _build_hill() -> void:
 				var kind: String = str(obs_types[obs_counter % obs_types.size()])
 				obs_counter += 1
 				if kind == "slider":
-					obs.setup_slider(0.78, mat_rock, mat_rock_dark, 2.0 * obs_speed_mult, 2.4, float(i))
+					obs.setup_slider(0.78, mat_rock, mat_rock_dark, 2.0 * obs_speed_mult, 4.0, float(i))
 				elif kind == "spinner":
 					obs.setup_spinner(PATH_WIDTH - 0.5, mat_trunk, mat_wood_cap, mat_iron, 1.55 * obs_speed_mult, float(i))
 				else:
@@ -593,13 +602,13 @@ func _build_khola_bridge(seg_root: Node3D, yaw: float, river_name: String) -> vo
 
 
 func _add_mountain_shoulders(parent: Node3D, seg_len: float, slope_pitch: float, yaw: float, top_mat: Material, deep_mat: Material) -> void:
-	var left_upper := _make_mesh_box(Vector3(-5.6, -1.7, 0.0), Vector3(6.2, 1.5, seg_len + 0.6), Vector3(slope_pitch, yaw, 0.48), top_mat)
-	var right_upper := _make_mesh_box(Vector3(5.6, -1.7, 0.0), Vector3(6.2, 1.5, seg_len + 0.6), Vector3(slope_pitch, yaw, -0.48), top_mat)
+	var left_upper := _make_mesh_box(Vector3(-7.6, -1.7, 0.0), Vector3(6.2, 1.5, seg_len + 0.6), Vector3(slope_pitch, yaw, 0.48), top_mat)
+	var right_upper := _make_mesh_box(Vector3(7.6, -1.7, 0.0), Vector3(6.2, 1.5, seg_len + 0.6), Vector3(slope_pitch, yaw, -0.48), top_mat)
 	parent.add_child(left_upper)
 	parent.add_child(right_upper)
 
-	var left_cliff := _make_mesh_box(Vector3(-10.2, -6.2, 0.0), Vector3(9.5, 6.5, seg_len + 0.9), Vector3(slope_pitch, yaw, 0.62), deep_mat)
-	var right_cliff := _make_mesh_box(Vector3(10.2, -6.2, 0.0), Vector3(9.5, 6.5, seg_len + 0.9), Vector3(slope_pitch, yaw, -0.62), deep_mat)
+	var left_cliff := _make_mesh_box(Vector3(-12.2, -6.2, 0.0), Vector3(9.5, 6.5, seg_len + 0.9), Vector3(slope_pitch, yaw, 0.62), deep_mat)
+	var right_cliff := _make_mesh_box(Vector3(12.2, -6.2, 0.0), Vector3(9.5, 6.5, seg_len + 0.9), Vector3(slope_pitch, yaw, -0.62), deep_mat)
 	parent.add_child(left_cliff)
 	parent.add_child(right_cliff)
 
@@ -659,7 +668,7 @@ func _build_checkpoint(camp_name: String, pos: Vector3) -> Node3D:
 	root.name = "Checkpoint_%s" % camp_name
 	root.position = pos
 
-	var pad := _make_box_body(Vector3(0.0, -0.45, 0.0), Vector3(8.6, 0.9, 5.6), Vector3.ZERO, mat_trail_stone)
+	var pad := _make_box_body(Vector3(0.0, -0.45, 0.0), Vector3(12.6, 0.9, 6.0), Vector3.ZERO, mat_trail_stone)
 	root.add_child(pad)
 
 	var pole_l := _make_mesh_box(Vector3(-3.0, 2.1, 0.0), Vector3(0.18, 4.2, 0.18), Vector3.ZERO, mat_pole)
@@ -712,7 +721,7 @@ func _build_summit(end_name: String, pos: Vector3, snowy: bool) -> Node3D:
 	root.name = "Summit_%s" % end_name
 	root.position = pos
 
-	var pad := _make_box_body(Vector3(0.0, -0.5, -3.5), Vector3(13.5, 1.0, 11.5), Vector3.ZERO, mat_snow if snowy else mat_trail_stone)
+	var pad := _make_box_body(Vector3(0.0, -0.5, -3.5), Vector3(17.5, 1.0, 12.5), Vector3.ZERO, mat_snow if snowy else mat_trail_stone)
 	root.add_child(pad)
 
 	# Deep sloped rock/cliff skirt beneath Summit pad so it reads as a grounded mountain peak
