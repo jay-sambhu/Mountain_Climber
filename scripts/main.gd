@@ -28,6 +28,11 @@ var last_is_portrait: bool = false
 var fps_check_timer: float = 2.0
 var current_theme: Dictionary = {}
 var weather_particles: CPUParticles3D
+var _target_fog_density: float = 0.008
+var _target_sky_color: Color = Color(0.56, 0.78, 0.96)
+var _target_fog_color: Color = Color(0.68, 0.84, 0.96)
+var _target_ambient_color: Color = Color(0.86, 0.91, 1.0)
+var _target_sun_color: Color = Color(1.0, 0.96, 0.88)
 var bot_container: Node3D
 var bot_climbers: Array = []
 
@@ -85,8 +90,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	hill.update_visibility(player.global_position, player.get_camera_forward())
-	if weather_particles != null:
-		weather_particles.global_position = player.global_position + Vector3(0.0, 9.5, -2.0)
+	_update_smooth_weather(delta)
 
 	if state == GameState.PLAYING:
 		run_time += delta
@@ -219,12 +223,16 @@ func _on_sensitivity_changed(val: float) -> void:
 func _apply_seasonal_theme() -> void:
 	var theme_mgr = load("res://scripts/theme_manager.gd")
 	current_theme = theme_mgr.get_current_theme()
+	_target_sky_color = current_theme["sky"]
+	_target_fog_color = current_theme["fog"]
+	_target_ambient_color = current_theme["ambient"]
+	_target_sun_color = current_theme["sun"]
 	if world_env != null and world_env.environment != null:
-		world_env.environment.background_color = current_theme["sky"]
-		world_env.environment.fog_light_color = current_theme["fog"]
-		world_env.environment.ambient_light_color = current_theme["ambient"]
+		world_env.environment.background_color = _target_sky_color
+		world_env.environment.fog_light_color = _target_fog_color
+		world_env.environment.ambient_light_color = _target_ambient_color
 	if sun != null:
-		sun.light_color = current_theme["sun"]
+		sun.light_color = _target_sun_color
 
 	var weather_type: String = str(current_theme.get("weather", "none"))
 	if weather_type == "none":
@@ -245,6 +253,8 @@ func _apply_seasonal_theme() -> void:
 	weather_particles.initial_velocity_min = 2.2 if weather_type != "rain" else 14.0
 	weather_particles.initial_velocity_max = 3.6 if weather_type != "rain" else 18.0
 	weather_particles.gravity = Vector3(0.0, -0.4 if weather_type != "rain" else -9.8, 0.0)
+	weather_particles.preprocess = 2.0
+	weather_particles.local_coords = false
 
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -322,11 +332,48 @@ func _apply_render_settings(force_refresh: bool = false) -> void:
 	hill.set_render_tier(render_tier, is_portrait)
 	var names: Array[String] = ["low", "med", "high", "ultra"]
 	var preset: Dictionary = GRAPHICS_PRESETS.get_preset(names[clampi(render_tier, 0, 3)], is_portrait)
+	var prev_fog: float = world_env.environment.fog_density if (world_env != null and world_env.environment != null) else float(preset["fog_density"])
 	GRAPHICS_PRESETS.apply_to_scene(preset, sun, world_env)
+	# Smoothly blend fog density instead of popping abruptly on quality/orientation changes!
+	_target_fog_density = float(preset["fog_density"])
+	if world_env != null and world_env.environment != null:
+		world_env.environment.fog_density = prev_fog
 	if weather_particles != null:
-		weather_particles.amount = int(preset.get("weather_amount", 48))
+		var desired_amt: int = int(preset.get("weather_amount", 48))
+		if weather_particles.amount != desired_amt:
+			weather_particles.amount = desired_amt
 	if force_refresh:
 		hill.update_visibility(player.global_position, player.get_camera_forward(), true)
+
+
+func _update_smooth_weather(delta: float) -> void:
+	# Smoothly follow player with weather emitter (never pops harshly!)
+	if weather_particles != null:
+		var target_pos: Vector3 = player.global_position + Vector3(0.0, 9.5, -2.0)
+		if weather_particles.global_position.distance_to(target_pos) > 18.0:
+			weather_particles.global_position = target_pos
+		else:
+			weather_particles.global_position = weather_particles.global_position.lerp(target_pos, minf(1.0, delta * 3.5))
+
+	# Smoothly blend sky, fog, ambient & sunlight with player altitude (0=base -> 1=summit)
+	var total_len: float = maxf(1.0, hill.get_total_length())
+	var alt_ratio: float = clampf((-player.global_position.z) / total_len, 0.0, 1.0)
+	var blend_rate: float = minf(1.0, delta * 1.35)
+
+	if world_env != null and world_env.environment != null:
+		var env: Environment = world_env.environment
+		var alpine_sky: Color = _target_sky_color.lerp(Color(0.46, 0.68, 0.92), alt_ratio * 0.45)
+		var alpine_fog: Color = _target_fog_color.lerp(Color(0.78, 0.88, 0.98), alt_ratio * 0.45)
+		var alpine_amb: Color = _target_ambient_color.lerp(Color(0.90, 0.95, 1.0), alt_ratio * 0.40)
+		var alpine_fog_d: float = _target_fog_density * (1.0 + alt_ratio * 0.25)
+		env.background_color = env.background_color.lerp(alpine_sky, blend_rate)
+		env.fog_light_color = env.fog_light_color.lerp(alpine_fog, blend_rate)
+		env.ambient_light_color = env.ambient_light_color.lerp(alpine_amb, blend_rate)
+		env.fog_density = lerpf(env.fog_density, alpine_fog_d, blend_rate)
+
+	if sun != null:
+		var alpine_sun: Color = _target_sun_color.lerp(Color(1.0, 0.98, 0.94), alt_ratio * 0.35)
+		sun.light_color = sun.light_color.lerp(alpine_sun, blend_rate)
 
 
 func _on_mute_toggled() -> void:
