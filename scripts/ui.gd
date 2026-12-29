@@ -451,13 +451,13 @@ func _build_ui() -> void:
 	login_vbox.add_child(login_title)
 
 	var login_sub := Label.new()
-	login_sub.text = "Enter your climber name or continue as Guest"
+	login_sub.text = "Claim your climber username or continue as Guest"
 	login_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	login_sub.modulate = Color(0.76, 0.85, 0.96)
 	login_vbox.add_child(login_sub)
 
 	name_input = LineEdit.new()
-	name_input.placeholder_text = "Your climber name..."
+	name_input.placeholder_text = "Claim username (e.g. suman)..."
 	name_input.max_length = 18
 	name_input.custom_minimum_size = Vector2(0, 40)
 	login_vbox.add_child(name_input)
@@ -1088,12 +1088,12 @@ func _build_ui() -> void:
 	_settings_scroll.add_child(set_vbox)
 
 	var prof_lbl := Label.new()
-	prof_lbl.text = "Climber Profile Name:"
+	prof_lbl.text = "Claimed Username:"
 	prof_lbl.modulate = Color(0.84, 0.90, 0.98)
 	set_vbox.add_child(prof_lbl)
 
 	settings_name_input = LineEdit.new()
-	settings_name_input.placeholder_text = "Enter new profile name..."
+	settings_name_input.placeholder_text = "Enter username..."
 	settings_name_input.max_length = 18
 	settings_name_input.custom_minimum_size = Vector2(0, 38)
 	set_vbox.add_child(settings_name_input)

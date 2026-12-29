@@ -7,12 +7,6 @@ const GEAR_CAT = preload("res://scripts/gear_catalog.gd")
 const JACKET_CAT = preload("res://scripts/assets/jacket_catalog.gd")
 const GOGGLES_BUILDER = preload("res://scripts/assets/goggles_builder.gd")
 
-const BOT_NAMES: Array[String] = [
-	"Aarav", "Suman", "Riya", "Pratik", "Priya", "Bikash",
-	"Anjali", "Rohan", "Kiran", "Sneha", "Dipesh", "Kavya",
-	"Sagar", "Neha", "Bibek", "Pooja", "Arjun", "Manisha",
-]
-
 const BOT_FLAGS: Array[String] = [
 	"nepal", "india", "bhutan", "japan", "south_korea",
 	"china", "thailand", "indonesia", "sri_lanka", "bangladesh", "pakistan",
@@ -22,6 +16,8 @@ var bot_name: String = "Aarav"
 var progress_dist: float = 0.0
 var total_len: float = 100.0
 var climb_speed: float = 3.8
+var skill_factor: float = 0.60
+var learned_jump_rate: float = 0.25
 var lane_offset: float = 0.0
 var lane_target: float = 0.0
 var lane_timer: float = 2.0
@@ -46,13 +42,15 @@ var bag_patch: MeshInstance3D
 var name_label: Label3D
 
 
-func setup(p_name: String, start_dist: float, start_lane: float, p_speed: float, p_total_len: float) -> void:
+func setup(p_name: String, start_dist: float, start_lane: float, p_speed: float, p_total_len: float, p_skill: float = 0.60, p_jump_rate: float = 0.25) -> void:
 	bot_name = p_name
 	progress_dist = start_dist
 	lane_offset = start_lane
 	lane_target = start_lane
 	climb_speed = p_speed
 	total_len = p_total_len
+	skill_factor = clampf(p_skill, 0.50, 0.90)
+	learned_jump_rate = clampf(p_jump_rate, 0.08, 1.1)
 	finished = false
 	celebrate_time = 0.0
 	jump_height = 0.0
@@ -186,7 +184,7 @@ func randomize_outfit() -> void:
 		head.add_child(gog)
 
 
-func update_bot(delta: float, hill: Node3D, player_pos: Vector3) -> void:
+func update_bot(delta: float, hill: Node3D, player_pos: Vector3, player_finished: bool = false) -> void:
 	if not active or model_root == null:
 		return
 
@@ -223,8 +221,21 @@ func update_bot(delta: float, hill: Node3D, player_pos: Vector3) -> void:
 			rest_timer = randf_range(0.5, 1.4)
 	lane_offset = lerpf(lane_offset, lane_target, delta * 1.1)
 
+	# Player-first fairness pacing: bots race competitively but let the player win first!
+	var player_dist: float = maxf(0.0, -player_pos.z)
+	var effective_speed: float = climb_speed * skill_factor
+	if not player_finished:
+		if progress_dist >= total_len - 10.0:
+			# Wait near the summit ridge until the player claims victory!
+			_animate_idle(delta)
+			return
+		elif progress_dist > player_dist + 6.5:
+			effective_speed *= 0.35
+		elif progress_dist < player_dist - 10.0:
+			effective_speed *= 1.18
+
 	# Advance along hill curve
-	progress_dist += climb_speed * delta
+	progress_dist += effective_speed * delta
 	if progress_dist >= total_len:
 		progress_dist = total_len
 		finished = true
@@ -235,10 +246,11 @@ func update_bot(delta: float, hill: Node3D, player_pos: Vector3) -> void:
 	var yaw: float = atan2(-fwd.x, -fwd.z) if fwd.length_squared() > 0.001 else 0.0
 	var right_vec: Vector3 = Vector3(cos(yaw), 0.0, -sin(yaw))
 
-	# Natural occasional jump arc
+	# Natural occasional jump arc tuned by learned player jump rate
 	jump_timer -= delta
 	if jump_timer <= 0.0 and jump_height <= 0.001:
-		jump_timer = randf_range(2.2, 5.5)
+		var base_interval: float = clampf(1.0 / maxf(learned_jump_rate, 0.12), 1.4, 5.2)
+		jump_timer = randf_range(base_interval * 0.7, base_interval * 1.3)
 		jump_vel = 6.8
 	if jump_vel != 0.0 or jump_height > 0.0:
 		jump_height += jump_vel * delta

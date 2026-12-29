@@ -2,6 +2,8 @@ extends Node3D
 
 const GRAPHICS_PRESETS = preload("res://scripts/assets/graphics_presets.gd")
 const BOT_CLIMBER_SCRIPT = preload("res://scripts/bot_climber.gd")
+const BOT_NAMES = preload("res://scripts/bot_names.gd")
+const BOT_LEARNING = preload("res://scripts/bot_learning.gd")
 const BOT_COUNT: int = 7
 
 enum GameState { MENU, PLAYING, PAUSED, FINISHED }
@@ -16,6 +18,7 @@ enum GameState { MENU, PLAYING, PAUSED, FINISHED }
 var state: GameState = GameState.MENU
 var current_level: int = 1
 var run_time: float = 0.0
+var run_jump_count: int = 0
 var current_camp_name: String = "Pokhara"
 var confetti_timer: float = 0.0
 var confetti_pops_left: int = 0
@@ -43,7 +46,7 @@ func _ready() -> void:
 	hill.checkpoint_reached.connect(_on_checkpoint_reached)
 	hill.summit_reached.connect(_on_summit_reached)
 	player.fell_and_respawned.connect(_on_player_respawned)
-	player.jumped.connect(sound.play_jump)
+	player.jumped.connect(func(): run_jump_count += 1; sound.play_jump())
 	player.stepped.connect(sound.play_step)
 
 	ui.play_level_pressed.connect(_start_level)
@@ -91,11 +94,11 @@ func _process(delta: float) -> void:
 		_update_auto_quality(delta)
 		for b in bot_climbers:
 			if is_instance_valid(b):
-				b.update_bot(delta, hill, player.global_position)
+				b.update_bot(delta, hill, player.global_position, false)
 	elif state == GameState.FINISHED:
 		for b in bot_climbers:
 			if is_instance_valid(b):
-				b.update_bot(delta, hill, player.global_position)
+				b.update_bot(delta, hill, player.global_position, true)
 		if confetti_pops_left > 0:
 			confetti_timer -= delta
 			if confetti_timer <= 0.0:
@@ -108,6 +111,7 @@ func _process(delta: float) -> void:
 func _start_level(level_num: int) -> void:
 	current_level = clampi(level_num, 0, 40)
 	run_time = 0.0
+	run_jump_count = 0
 	confetti_pops_left = 0
 	hill.build_level(current_level)
 	current_camp_name = hill.get_start_camp_name()
@@ -132,20 +136,27 @@ func _spawn_bot_climbers() -> void:
 			b.queue_free()
 	bot_climbers.clear()
 
-	# Shuffle generic Nepali & Indian names so every run feels like fresh live players!
-	var pool: Array = BOT_CLIMBER_SCRIPT.BOT_NAMES.duplicate()
+	# Shuffle 220+ Nepali & Indian names + usernames, auto-numbering collisions with player's username!
+	var pool: Array = BOT_NAMES.NAMES.duplicate()
 	pool.shuffle()
+	var used_names: Dictionary = {}
+	var learned: Dictionary = BOT_LEARNING.load_stats()
+	var base_skill: float = float(learned["skill"])
+	var base_speed: float = float(learned["avg_speed"])
+	var base_jump_rate: float = float(learned["jump_rate"])
 	var total_len: float = hill.get_total_length()
 	var lanes: Array[float] = [-3.6, -2.4, -1.2, 1.3, 2.5, 3.6, 0.4]
 	for idx in range(BOT_COUNT):
 		var bot := Node3D.new()
 		bot.set_script(BOT_CLIMBER_SCRIPT)
 		bot_container.add_child(bot)
-		var b_name: String = str(pool[idx % pool.size()])
+		var raw_name: String = str(pool[idx % pool.size()])
+		var unique_name: String = BOT_NAMES.resolve_unique_name(raw_name, ui.player_name, used_names)
 		var start_d: float = 1.5 + float(idx) * 2.2
 		var lane: float = lanes[idx % lanes.size()]
-		var spd: float = randf_range(2.9, 5.1)
-		bot.setup(b_name, start_d, lane, spd, total_len)
+		var spd: float = clampf(base_speed * randf_range(0.76, 1.08), 2.5, 6.2)
+		var bot_skill: float = clampf(base_skill + randf_range(-0.08, 0.06), 0.50, 0.90)
+		bot.setup(unique_name, start_d, lane, spd, total_len, bot_skill, base_jump_rate)
 		bot.global_position = hill.get_path_point(start_d) + Vector3(lane, 0.0, 0.0)
 		bot_climbers.append(bot)
 
@@ -346,7 +357,8 @@ func _on_summit_reached() -> void:
 	# Two extra celebratory popper bursts while the camera orbits!
 	confetti_pops_left = 2
 	confetti_timer = 1.6
-	# Award +2 Rudraksha for every win!
+	# Award +2 Rudraksha & teach fellow AI bots from this player's run!
+	BOT_LEARNING.record_player_run(hill.get_total_length(), run_time, run_jump_count)
 	var new_total: int = ui.award_rudraksha(2)
 	ui.show_finish(current_level, hill.get_end_camp_name(), run_time)
 	ui.show_toast("+2 Rudraksha! (Total: %d)" % new_total, Color(1.0, 0.88, 0.22), 3.0)
