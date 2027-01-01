@@ -71,8 +71,15 @@ var _ambient_dots: Array[Dictionary] = []
 var login_panel: PanelContainer
 var name_input: LineEdit
 
-# Main Menu
+# Main Menu (Dedicated Desktop + Mobile layouts)
 var menu_panel: PanelContainer
+var mobile_menu_root: Control
+var mobile_play_btn: Button
+var mobile_flag_preview: TextureRect
+var mobile_name_label: Label
+var mobile_rudraksha_label: Label
+var mobile_rank_panel: PanelContainer
+var mobile_rank_list_vbox: VBoxContainer
 var welcome_label: Label
 var best_label: Label
 var menu_flag_preview: TextureRect
@@ -395,25 +402,31 @@ func _make_keycap_row(key_text: String, desc_text: String) -> HBoxContainer:
 	return row
 
 
+func _is_mobile_layout() -> bool:
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	var vp_size: Vector2 = vp.get_visible_rect().size
+	return DisplayServer.is_touchscreen_available() or vp_size.y > vp_size.x or vp_size.x < 780.0
+
+
 func _apply_responsive_layout() -> void:
 	var vp := get_viewport()
 	if vp == null:
 		return
 	var vp_size: Vector2 = vp.get_visible_rect().size
 	var is_compact: bool = vp_size.x < 560.0
+	var is_mobile: bool = _is_mobile_layout()
 	var max_w: float = maxf(260.0, vp_size.x - 24.0)
 	for panel in _panel_base_widths.keys():
 		if is_instance_valid(panel):
 			panel.custom_minimum_size.x = minf(float(_panel_base_widths[panel]), max_w)
-			panel.size.x = minf(panel.size.x, max_w)
 	if _menu_nav_grid and is_instance_valid(_menu_nav_grid):
-		_menu_nav_grid.columns = 2 if is_compact else 4
+		_menu_nav_grid.columns = 2
 	if _ch_grid and is_instance_valid(_ch_grid):
 		_ch_grid.columns = 2 if is_compact else 4
 	if _lvl_grid and is_instance_valid(_lvl_grid):
 		_lvl_grid.columns = 1 if is_compact else 2
-	if _menu_title_label and is_instance_valid(_menu_title_label):
-		_menu_title_label.add_theme_font_size_override("font_size", 21 if is_compact else 28)
 	if finish_panel and is_instance_valid(finish_panel):
 		finish_panel.custom_minimum_size.x = minf(480.0, max_w)
 	if _flag_scroll and is_instance_valid(_flag_scroll):
@@ -434,10 +447,13 @@ func _apply_responsive_layout() -> void:
 		_about_scroll.custom_minimum_size.y = minf(350.0, maxf(170.0, vp_size.y - 190.0))
 	if bags_container is BoxContainer:
 		(bags_container as BoxContainer).vertical = is_compact
-	if menu_panel and is_instance_valid(menu_panel):
-		menu_panel.reset_size()
-	if ranking_panel and menu_panel and menu_panel.visible:
-		ranking_panel.visible = vp_size.x >= 960.0
+	# Live-switch between Desktop & Mobile Main Menu if viewport rotates/resizes
+	if (menu_panel and menu_panel.visible) or (mobile_menu_root and mobile_menu_root.visible):
+		menu_panel.visible = not is_mobile
+		if mobile_menu_root:
+			mobile_menu_root.visible = is_mobile
+		if ranking_panel:
+			ranking_panel.visible = (not is_mobile) and vp_size.x >= 900.0
 
 
 func _build_ui(season_info: Dictionary) -> void:
@@ -527,42 +543,55 @@ func _build_ui(season_info: Dictionary) -> void:
 	guest_btn.pressed.connect(func(): ui_clicked.emit(); _on_guest_pressed())
 	login_vbox.add_child(guest_btn)
 
-	# --- MAIN MENU PANEL ---
-	menu_panel = _make_centered_panel(464)
+	# --- DESKTOP MAIN MENU PANEL (Left-aligned sleek glass hero column) ---
+	menu_panel = PanelContainer.new()
+	menu_panel.custom_minimum_size = Vector2(380, 0)
+	menu_panel.anchor_left = 0.0
+	menu_panel.anchor_right = 0.0
+	menu_panel.anchor_top = 0.5
+	menu_panel.anchor_bottom = 0.5
+	menu_panel.offset_left = 36
+	menu_panel.offset_right = 416
+	menu_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	menu_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.88), UIThemeScript.BORDER_SUBTLE, 18, 22, 20, 18))
+	add_child(menu_panel)
+
 	var menu_vbox := VBoxContainer.new()
-	menu_vbox.add_theme_constant_override("separation", 11)
+	menu_vbox.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(menu_vbox)
 
-	# Header: Logo + Season Pill + Title
+	# Header: Logo + Title + Season subtitle (NO autowrap inside HBoxContainer!)
 	var header_box := VBoxContainer.new()
 	header_box.add_theme_constant_override("separation", 4)
 	menu_vbox.add_child(header_box)
 
 	var title_row := HBoxContainer.new()
-	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	title_row.add_theme_constant_override("separation", 12)
 	header_box.add_child(title_row)
 
 	var menu_logo := TextureRect.new()
 	menu_logo.texture = _icon_mountain
-	menu_logo.custom_minimum_size = Vector2(52, 52)
+	menu_logo.custom_minimum_size = Vector2(48, 48)
+	menu_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	title_row.add_child(menu_logo)
 
 	var title_col := VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_col.add_theme_constant_override("separation", 1)
 	title_row.add_child(title_col)
 
 	_menu_title_label = Label.new()
 	_menu_title_label.text = "MOUNTAIN CLIMBER"
-	_menu_title_label.add_theme_font_size_override("font_size", 28)
+	_menu_title_label.add_theme_font_size_override("font_size", 24)
 	_menu_title_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	title_col.add_child(_menu_title_label)
 
 	var badge_text: String = str(season_info.get("badge", "Himalayan Expedition")).replace("•", "-")
 	var subtitle := Label.new()
-	subtitle.text = "%s  |  8 Chapters  |  40 Peaks" % badge_text
-	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.text = "%s  |  40 Peaks" % badge_text
 	subtitle.add_theme_font_size_override("font_size", 11)
 	subtitle.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	title_col.add_child(subtitle)
@@ -666,9 +695,9 @@ func _build_ui(season_info: Dictionary) -> void:
 	store_btn.pressed.connect(func(): ui_clicked.emit(); show_store("flags"))
 	action_row.add_child(store_btn)
 
-	# Secondary 4-button utility bar: Tutorial | How to Play | Credits | Settings (4x1 desktop, 2x2 mobile!)
+	# Secondary 4-button utility bar: 2x2 crisp grid on Desktop
 	_menu_nav_grid = GridContainer.new()
-	_menu_nav_grid.columns = 4
+	_menu_nav_grid.columns = 2
 	_menu_nav_grid.add_theme_constant_override("h_separation", 8)
 	_menu_nav_grid.add_theme_constant_override("v_separation", 8)
 	menu_vbox.add_child(_menu_nav_grid)
@@ -704,6 +733,175 @@ func _build_ui(season_info: Dictionary) -> void:
 	UIThemeScript.style_button(menu_settings_btn, "ghost")
 	menu_settings_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
 	_menu_nav_grid.add_child(menu_settings_btn)
+
+	# --- DEDICATED MOBILE MAIN MENU (Top Profile Bar + Bottom-Sheet Action Deck) ---
+	mobile_menu_root = Control.new()
+	mobile_menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mobile_menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mobile_menu_root.visible = false
+	add_child(mobile_menu_root)
+
+	# Top-left compact climber chip
+	var m_top_chip := PanelContainer.new()
+	m_top_chip.anchor_left = 0.0
+	m_top_chip.anchor_right = 0.0
+	m_top_chip.anchor_top = 0.0
+	m_top_chip.anchor_bottom = 0.0
+	m_top_chip.offset_left = 14
+	m_top_chip.offset_top = 14
+	m_top_chip.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.86), UIThemeScript.BORDER_SUBTLE, 20, 12, 8, 8))
+	mobile_menu_root.add_child(m_top_chip)
+
+	var m_chip_row := HBoxContainer.new()
+	m_chip_row.add_theme_constant_override("separation", 8)
+	m_top_chip.add_child(m_chip_row)
+
+	mobile_flag_preview = TextureRect.new()
+	mobile_flag_preview.custom_minimum_size = Vector2(30, 20)
+	mobile_flag_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mobile_flag_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mobile_flag_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m_chip_row.add_child(mobile_flag_preview)
+
+	mobile_name_label = Label.new()
+	mobile_name_label.add_theme_font_size_override("font_size", 13)
+	mobile_name_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	m_chip_row.add_child(mobile_name_label)
+
+	var m_rud_icon := TextureRect.new()
+	m_rud_icon.texture = gear_cat.get_rudraksha_icon()
+	m_rud_icon.custom_minimum_size = Vector2(18, 18)
+	m_rud_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	m_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m_chip_row.add_child(m_rud_icon)
+
+	mobile_rudraksha_label = Label.new()
+	mobile_rudraksha_label.add_theme_font_size_override("font_size", 13)
+	mobile_rudraksha_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	m_chip_row.add_child(mobile_rudraksha_label)
+
+	# Bottom-sheet thumb-friendly action deck
+	var m_sheet := PanelContainer.new()
+	m_sheet.anchor_left = 0.0
+	m_sheet.anchor_right = 1.0
+	m_sheet.anchor_top = 1.0
+	m_sheet.anchor_bottom = 1.0
+	m_sheet.offset_left = 14
+	m_sheet.offset_right = -14
+	m_sheet.offset_bottom = -16
+	m_sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	m_sheet.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.90), UIThemeScript.BORDER_SUBTLE, 20, 18, 16, 16))
+	mobile_menu_root.add_child(m_sheet)
+
+	var m_vb := VBoxContainer.new()
+	m_vb.add_theme_constant_override("separation", 10)
+	m_sheet.add_child(m_vb)
+
+	var m_title_row := HBoxContainer.new()
+	m_title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	m_title_row.add_theme_constant_override("separation", 10)
+	m_vb.add_child(m_title_row)
+
+	var m_logo := TextureRect.new()
+	m_logo.texture = _icon_mountain
+	m_logo.custom_minimum_size = Vector2(36, 36)
+	m_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m_title_row.add_child(m_logo)
+
+	var m_title := Label.new()
+	m_title.text = "MOUNTAIN CLIMBER"
+	m_title.add_theme_font_size_override("font_size", 22)
+	m_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	m_title_row.add_child(m_title)
+
+	mobile_play_btn = Button.new()
+	mobile_play_btn.text = "PLAY"
+	mobile_play_btn.icon = _icon_play
+	mobile_play_btn.custom_minimum_size = Vector2(0, 54)
+	mobile_play_btn.add_theme_font_size_override("font_size", 17)
+	UIThemeScript.style_button(mobile_play_btn, "primary")
+	mobile_play_btn.pressed.connect(func(): ui_clicked.emit(); play_level_pressed.emit(selected_level))
+	m_vb.add_child(mobile_play_btn)
+
+	var m_grid := GridContainer.new()
+	m_grid.columns = 2
+	m_grid.add_theme_constant_override("h_separation", 8)
+	m_grid.add_theme_constant_override("v_separation", 8)
+	m_vb.add_child(m_grid)
+
+	var m_lvl_btn := Button.new()
+	m_lvl_btn.text = "Levels"
+	m_lvl_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_lvl_btn.custom_minimum_size = Vector2(0, 48)
+	UIThemeScript.style_button(m_lvl_btn, "secondary")
+	m_lvl_btn.pressed.connect(func(): ui_clicked.emit(); show_levels())
+	m_grid.add_child(m_lvl_btn)
+
+	var m_store_btn := Button.new()
+	m_store_btn.text = "Store"
+	m_store_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_store_btn.custom_minimum_size = Vector2(0, 48)
+	UIThemeScript.style_button(m_store_btn, "secondary")
+	m_store_btn.pressed.connect(func(): ui_clicked.emit(); show_store("flags"))
+	m_grid.add_child(m_store_btn)
+
+	var m_tut_btn := Button.new()
+	m_tut_btn.text = "Tutorial"
+	m_tut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_tut_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(m_tut_btn, "ghost")
+	m_tut_btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(0))
+	m_grid.add_child(m_tut_btn)
+
+	var m_rank_btn := Button.new()
+	m_rank_btn.text = "Ranking"
+	m_rank_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_rank_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(m_rank_btn, "ghost")
+	m_rank_btn.pressed.connect(func(): ui_clicked.emit(); show_mobile_ranking())
+	m_grid.add_child(m_rank_btn)
+
+	var m_foot := HBoxContainer.new()
+	m_foot.add_theme_constant_override("separation", 8)
+	m_vb.add_child(m_foot)
+
+	var m_help_btn := Button.new()
+	m_help_btn.text = "How to Play"
+	m_help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_help_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(m_help_btn, "ghost")
+	m_help_btn.pressed.connect(func(): ui_clicked.emit(); show_help())
+	m_foot.add_child(m_help_btn)
+
+	var m_about_btn := Button.new()
+	m_about_btn.text = "Credits"
+	m_about_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_about_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(m_about_btn, "ghost")
+	m_about_btn.pressed.connect(func(): ui_clicked.emit(); show_about())
+	m_foot.add_child(m_about_btn)
+
+	# Mobile Ranking Modal
+	mobile_rank_panel = _make_centered_panel(360)
+	mobile_rank_panel.visible = false
+	var mr_vb := VBoxContainer.new()
+	mr_vb.add_theme_constant_override("separation", 8)
+	mobile_rank_panel.add_child(mr_vb)
+	var mr_title := Label.new()
+	mr_title.text = "GLOBAL RANKING"
+	mr_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mr_title.add_theme_font_size_override("font_size", 20)
+	mr_title.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	mr_vb.add_child(mr_title)
+	mobile_rank_list_vbox = VBoxContainer.new()
+	mobile_rank_list_vbox.add_theme_constant_override("separation", 6)
+	mr_vb.add_child(mobile_rank_list_vbox)
+	var mr_back := Button.new()
+	mr_back.text = "Back"
+	mr_back.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(mr_back, "primary")
+	mr_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
+	mr_vb.add_child(mr_back)
 
 	var controls_hint := Label.new()
 	controls_hint.text = "WASD / Arrows: Move  |  Space: Jump  |  Shift: Stairs  |  Esc: Pause"
@@ -1735,6 +1933,8 @@ func _refresh_rudraksha_ui() -> void:
 		store_rudraksha_label.text = "Rudraksha: %d  (+2 per win)" % rudraksha
 	if menu_rudraksha_label:
 		menu_rudraksha_label.text = "Rudraksha: %d" % rudraksha
+	if mobile_rudraksha_label:
+		mobile_rudraksha_label.text = str(rudraksha)
 	if hud_rudraksha_label:
 		hud_rudraksha_label.text = str(rudraksha)
 
@@ -1747,6 +1947,8 @@ func _refresh_flag_ui() -> void:
 	if menu_flag_preview:
 		menu_flag_preview.texture = tex
 		menu_flag_preview.tooltip_text = "Flag: %s" % fname
+	if mobile_flag_preview:
+		mobile_flag_preview.texture = tex
 	if hud_flag_preview:
 		hud_flag_preview.texture = tex
 	if menu_flag_label:
@@ -1936,9 +2138,14 @@ func _format_time(seconds: float) -> String:
 
 func _hide_all() -> void:
 	dim_backdrop.visible = false
+	dim_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_ambient_layer.visible = false
 	login_panel.visible = false
 	menu_panel.visible = false
+	if mobile_menu_root:
+		mobile_menu_root.visible = false
+	if mobile_rank_panel:
+		mobile_rank_panel.visible = false
 	level_panel.visible = false
 	store_panel.visible = false
 	hud_root.visible = false
@@ -2174,7 +2381,7 @@ func _focus_first(node: Node) -> bool:
 
 
 func _get_active_menu_panel() -> Control:
-	for p in [login_panel, menu_panel, level_panel, store_panel, settings_panel, help_panel, about_panel, pause_panel, finish_panel]:
+	for p in [login_panel, menu_panel, mobile_menu_root, mobile_rank_panel, level_panel, store_panel, settings_panel, help_panel, about_panel, pause_panel, finish_panel]:
 		if p != null and p.visible:
 			return p
 	return null
@@ -2272,45 +2479,69 @@ func show_login() -> void:
 	call_deferred("_focus_first", login_panel)
 
 
+func show_mobile_ranking() -> void:
+	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.62)
+	_refresh_ranking_ui()
+	if mobile_rank_panel:
+		mobile_rank_panel.visible = true
+		UIThemeScript.animate_panel_in(mobile_rank_panel, self, reduced_motion)
+		call_deferred("_focus_first", mobile_rank_panel)
+
+
 func show_menu() -> void:
 	_hide_all()
 	dim_backdrop.visible = true
-	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.42)
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.18)
+	dim_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ambient_layer.visible = true
 	_refresh_rudraksha_ui()
 	_refresh_flag_ui()
 	_refresh_bag_ui()
 	_refresh_level_ui()
+	var play_txt: String = "PLAY TUTORIAL"
+	if selected_level != 0:
+		var chapters_lib = load("res://scripts/chapters_data.gd")
+		var cfg: Dictionary = chapters_lib.get_level_config(selected_level)
+		var verb: String = "CONTINUE" if unlocked_level > 1 else "PLAY"
+		play_txt = "%s %s  L%d" % [verb, str(cfg["chapter_city"]).to_upper(), int(cfg["level_in_chapter"])]
 	if menu_play_btn:
-		if selected_level == 0:
-			menu_play_btn.text = "PLAY TUTORIAL"
-		else:
-			var chapters_lib = load("res://scripts/chapters_data.gd")
-			var cfg: Dictionary = chapters_lib.get_level_config(selected_level)
-			var verb: String = "CONTINUE" if unlocked_level > 1 else "PLAY"
-			menu_play_btn.text = "%s %s  L%d" % [verb, str(cfg["chapter_city"]).to_upper(), int(cfg["level_in_chapter"])]
+		menu_play_btn.text = play_txt
+	if mobile_play_btn:
+		mobile_play_btn.text = play_txt
 	welcome_label.text = player_name
+	if mobile_name_label:
+		mobile_name_label.text = player_name
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
 	else:
 		best_label.text = "Unlocked: %d/40" % unlocked_level
-	menu_panel.visible = true
 	_refresh_ranking_ui()
+	var is_mobile: bool = _is_mobile_layout()
+	menu_panel.visible = not is_mobile
+	if mobile_menu_root:
+		mobile_menu_root.visible = is_mobile
 	if ranking_panel:
 		var vp_w: float = get_viewport().get_visible_rect().size.x
-		ranking_panel.visible = vp_w >= 960.0
+		ranking_panel.visible = (not is_mobile) and vp_w >= 900.0
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
-	UIThemeScript.animate_panel_in(menu_panel, self, reduced_motion)
-	if menu_play_btn:
-		menu_play_btn.call_deferred("grab_focus")
+	if is_mobile:
+		if mobile_play_btn:
+			mobile_play_btn.call_deferred("grab_focus")
+	else:
+		UIThemeScript.animate_panel_in(menu_panel, self, reduced_motion)
+		if menu_play_btn:
+			menu_play_btn.call_deferred("grab_focus")
 
 
 func _refresh_ranking_ui() -> void:
-	if ranking_list_vbox == null:
-		return
-	for ch in ranking_list_vbox.get_children():
-		ch.queue_free()
+	for container in [ranking_list_vbox, mobile_rank_list_vbox]:
+		if container == null:
+			continue
+		for ch in container.get_children():
+			ch.queue_free()
 	var lb = load("res://scripts/leaderboard_manager.gd")
 	var flag_lib = load("res://scripts/flag_library.gd")
 	var cleared: int = maxi(0, unlocked_level - 1)
@@ -2321,12 +2552,19 @@ func _refresh_ranking_ui() -> void:
 		var e: Dictionary = rows[i]
 		if bool(e["is_player"]):
 			has_player_in_top = true
-		ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
+		if ranking_list_vbox:
+			ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
+		if mobile_rank_list_vbox:
+			mobile_rank_list_vbox.add_child(_make_rank_row(e, flag_lib))
 	if not has_player_in_top:
 		for e in rows:
 			if bool(e["is_player"]):
-				ranking_list_vbox.add_child(HSeparator.new())
-				ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
+				if ranking_list_vbox:
+					ranking_list_vbox.add_child(HSeparator.new())
+					ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
+				if mobile_rank_list_vbox:
+					mobile_rank_list_vbox.add_child(HSeparator.new())
+					mobile_rank_list_vbox.add_child(_make_rank_row(e, flag_lib))
 				break
 
 

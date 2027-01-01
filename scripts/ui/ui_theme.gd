@@ -331,19 +331,17 @@ static func get_difficulty_color(diff_name: String) -> Color:
 static func animate_panel_in(panel: Control, host: Node, reduced_motion: bool) -> void:
 	if panel == null:
 		return
+	panel.modulate.a = 1.0
 	if reduced_motion or not host.is_inside_tree():
-		panel.modulate.a = 1.0
 		panel.scale = Vector2.ONE
 		return
+	# Keep alpha at 1.0 so panels never render blank/invisible on WebGL exports
 	panel.pivot_offset = panel.size * 0.5
-	panel.modulate.a = 0.0
-	panel.scale = Vector2(0.96, 0.96)
+	panel.scale = Vector2(0.97, 0.97)
 	var tw := host.create_tween()
-	tw.set_parallel(true)
 	tw.set_ease(Tween.EASE_OUT)
 	tw.set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.18)
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.20)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.16)
 
 
 static func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
