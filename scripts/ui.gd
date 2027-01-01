@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal play_level_pressed(level_num: int)
 signal next_level_pressed
+signal pause_pressed
 signal resume_pressed
 signal restart_pressed
 signal menu_pressed
@@ -11,6 +12,8 @@ signal bag_selected(bag_id: String)
 signal boot_selected(boot_id: String)
 signal glove_selected(glove_id: String)
 signal sensitivity_changed(val: float)
+signal music_volume_changed(val: float)
+signal sfx_volume_changed(val: float)
 signal touch_move_changed(dir: Vector2)
 signal touch_jump_pressed
 signal touch_sprint_changed(active: bool)
@@ -19,11 +22,8 @@ signal auto_jump_changed(enabled: bool)
 signal mute_toggled
 signal ui_clicked
 
+const UIThemeScript = preload("res://scripts/ui/ui_theme.gd")
 const SAVE_PATH: String = "user://player.cfg"
-const YELLOW_ACCENT: Color = Color(1.0, 0.88, 0.22)
-const PANEL_BG: Color = Color(0.06, 0.09, 0.15, 0.92)
-const BORDER_SUBTLE: Color = Color(0.68, 0.78, 0.92, 0.24)
-const DARK_TEXT: Color = Color(0.08, 0.08, 0.11)
 
 var player_name: String = ""
 var best_time: float = 0.0
@@ -37,21 +37,41 @@ var owned_bags: Array = ["nepal"]
 var owned_boots: Array = ["trail_brown"]
 var owned_gloves: Array = ["charcoal_fleece"]
 var mouse_sens: float = 0.003
+var music_volume: float = 0.75
+var sfx_volume: float = 1.0
 var quality_mode: String = "auto"
 var auto_jump_enabled: bool = false
+var reduced_motion: bool = false
 var selected_level: int = 1
 var selected_chapter: int = 1
 var unlocked_level: int = 1
 var _previous_screen: String = "menu"
-var accent_color: Color = YELLOW_ACCENT
+var accent_color: Color = UIThemeScript.PRIMARY
 var _panel_base_widths: Dictionary = {}
+var _menu_nav_grid: GridContainer
+var _ch_grid: GridContainer
+var _lvl_grid: GridContainer
+var _menu_title_label: Label
 var _settings_scroll: ScrollContainer
 var _flag_scroll: ScrollContainer
+var _bag_scroll: ScrollContainer
+var _store_outer_scroll: ScrollContainer
+var _help_scroll: ScrollContainer
+var _about_scroll: ScrollContainer
+var _level_scroll: ScrollContainer
 var chapter_buttons: Dictionary = {}
 var chapter_subtitle_label: Label
 
+# Atmospheric backdrop & subtle menu particles
+var dim_backdrop: ColorRect
+var _ambient_layer: Control
+var _ambient_dots: Array[Dictionary] = []
+
+# Login
 var login_panel: PanelContainer
 var name_input: LineEdit
+
+# Main Menu
 var menu_panel: PanelContainer
 var welcome_label: Label
 var best_label: Label
@@ -60,13 +80,15 @@ var menu_flag_label: Label
 var menu_bag_label: Label
 var menu_play_btn: Button
 var mute_btn: Button
+var menu_rudraksha_label: Label
 
+# Level Select
 var level_panel: PanelContainer
 var level_buttons: Dictionary = {}
 
+# Store
 var store_panel: PanelContainer
 var store_rudraksha_label: Label
-var menu_rudraksha_label: Label
 var tab_flags_btn: Button
 var tab_bags_btn: Button
 var tab_boots_btn: Button
@@ -88,28 +110,44 @@ var bag_preview_title: Label
 var bag_dragging: bool = false
 var bag_auto_spin: bool = true
 
+# Gameplay HUD
 var hud_root: Control
+var hud_flag_preview: TextureRect
 var hud_name_label: Label
 var hud_level_label: Label
 var hud_cp_label: Label
 var hud_timer_label: Label
+var hud_rudraksha_label: Label
+var hud_pause_btn: Button
+var toast_pill: PanelContainer
 var toast_label: Label
 var toast_timer: float = 0.0
 
+# Corner Actions & Settings
 var settings_gear_btn: Button
 var settings_panel: PanelContainer
 var settings_name_input: LineEdit
 var settings_sens_slider: HSlider
 var settings_sens_label: Label
+var settings_music_slider: HSlider
+var settings_music_label: Label
+var settings_sfx_slider: HSlider
+var settings_sfx_label: Label
 var settings_mute_btn: Button
 var settings_touch_btn: Button
 var settings_quality_btn: Button
 var settings_auto_jump_btn: Button
+var settings_fullscreen_btn: Button
+var settings_motion_btn: Button
 var settings_stats_label: Label
+
+# Ranking, Help, About
 var ranking_panel: PanelContainer
 var ranking_list_vbox: VBoxContainer
 var help_panel: PanelContainer
 var about_panel: PanelContainer
+
+# Touch Controls
 var touch_controls_root: Control
 var touch_enabled: bool = false
 var joystick_area: Control
@@ -117,14 +155,22 @@ var joystick_knob: TextureRect
 var joystick_touch_idx: int = -1
 var joystick_mouse_down: bool = false
 var joystick_radius: float = 52.0
+
+# Procedural Icons
 var _icon_check: ImageTexture
 var _icon_play: ImageTexture
+var _icon_gear: ImageTexture
+var _icon_pause: ImageTexture
+var _icon_mountain: ImageTexture
 
+# Pause & Finish
 var pause_panel: PanelContainer
 var finish_panel: PanelContainer
 var finish_title_label: Label
 var finish_sub_label: Label
-var finish_stats_label: Label
+var finish_stat_time: Label
+var finish_stat_best: Label
+var finish_stat_reward: Label
 var finish_next_btn: Button
 
 
@@ -132,17 +178,22 @@ func _ready() -> void:
 	touch_enabled = DisplayServer.is_touchscreen_available()
 	var theme_mgr = load("res://scripts/theme_manager.gd")
 	var season_info: Dictionary = theme_mgr.get_current_theme()
-	accent_color = season_info.get("accent", YELLOW_ACCENT)
-	_icon_check = _create_check_icon()
-	_icon_play = _create_play_icon()
+	accent_color = UIThemeScript.PRIMARY
+	_icon_check = UIThemeScript.create_check_icon(32)
+	_icon_play = UIThemeScript.create_play_icon(32, UIThemeScript.DARK_TEXT)
+	_icon_gear = UIThemeScript.create_gear_icon(48)
+	_icon_pause = UIThemeScript.create_pause_icon(40)
+	_icon_mountain = UIThemeScript.create_mountain_emblem(64)
 	_load_profile()
-	_build_ui()
+	_build_ui(season_info)
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 	flag_selected.emit(selected_flag_id)
 	bag_selected.emit(selected_bag_id)
 	boot_selected.emit(selected_boot_id)
 	glove_selected.emit(selected_glove_id)
+	music_volume_changed.emit(music_volume)
+	sfx_volume_changed.emit(sfx_volume)
 	if player_name.is_empty():
 		show_login()
 	else:
@@ -165,15 +216,16 @@ func get_selected_glove_id() -> String:
 	return selected_glove_id
 
 
-func award_rudraksha(amount: int) -> int:
-	rudraksha += amount
-	_save_profile()
-	_refresh_rudraksha_ui()
-	return rudraksha
-
-
 func get_mouse_sensitivity() -> float:
 	return mouse_sens
+
+
+func get_music_volume() -> float:
+	return music_volume
+
+
+func get_sfx_volume() -> float:
+	return sfx_volume
 
 
 func get_quality_mode() -> String:
@@ -186,6 +238,13 @@ func get_auto_jump_enabled() -> bool:
 
 func get_selected_level() -> int:
 	return selected_level
+
+
+func award_rudraksha(amount: int) -> int:
+	rudraksha += amount
+	_save_profile()
+	_refresh_rudraksha_ui()
+	return rudraksha
 
 
 func unlock_next_level(completed_level: int) -> void:
@@ -205,12 +264,30 @@ func set_mute_label(is_muted: bool) -> void:
 func _process(delta: float) -> void:
 	if toast_timer > 0.0:
 		toast_timer -= delta
-		if toast_timer <= 0.0:
-			toast_label.visible = false
+		if toast_timer <= 0.0 and toast_pill:
+			toast_pill.visible = false
+
 	# Smooth 360° auto-rotation of the 3D bag inside Base Camp Store
 	if store_panel and store_panel.visible and bags_container and bags_container.visible:
 		if bag_preview_pivot and bag_auto_spin and not bag_dragging:
 			bag_preview_pivot.rotate_y(delta * 0.95)
+
+	# Subtle atmospheric floating snow/dust dots on menu screens
+	if _ambient_layer and _ambient_layer.visible and not reduced_motion:
+		var vp_size: Vector2 = get_viewport().get_visible_rect().size
+		for d in _ambient_dots:
+			var node: ColorRect = d["node"]
+			var pos: Vector2 = node.position
+			pos.x += float(d["vx"]) * delta
+			pos.y += float(d["vy"]) * delta
+			if pos.y > vp_size.y + 8.0:
+				pos.y = -8.0
+				pos.x = randf_range(0.0, maxf(100.0, vp_size.x))
+			if pos.x < -8.0:
+				pos.x = vp_size.x + 8.0
+			elif pos.x > vp_size.x + 8.0:
+				pos.x = -8.0
+			node.position = pos
 
 
 func _load_profile() -> void:
@@ -235,9 +312,12 @@ func _load_profile() -> void:
 			owned_boots.append("trail_brown")
 		if not owned_gloves.has("charcoal_fleece"):
 			owned_gloves.append("charcoal_fleece")
-		mouse_sens = clamp(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
+		mouse_sens = clampf(float(cfg.get_value("player", "mouse_sens", 0.003)), 0.001, 0.008)
+		music_volume = clampf(float(cfg.get_value("player", "music_volume", 0.75)), 0.0, 1.0)
+		sfx_volume = clampf(float(cfg.get_value("player", "sfx_volume", 1.0)), 0.0, 1.0)
 		quality_mode = str(cfg.get_value("player", "quality_mode", "auto"))
 		auto_jump_enabled = bool(cfg.get_value("player", "auto_jump", false))
+		reduced_motion = bool(cfg.get_value("player", "reduced_motion", false))
 		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 40)
 
 
@@ -255,144 +335,17 @@ func _save_profile() -> void:
 	cfg.set_value("player", "owned_boots", owned_boots)
 	cfg.set_value("player", "owned_gloves", owned_gloves)
 	cfg.set_value("player", "mouse_sens", mouse_sens)
+	cfg.set_value("player", "music_volume", music_volume)
+	cfg.set_value("player", "sfx_volume", sfx_volume)
 	cfg.set_value("player", "quality_mode", quality_mode)
 	cfg.set_value("player", "auto_jump", auto_jump_enabled)
+	cfg.set_value("player", "reduced_motion", reduced_motion)
 	cfg.set_value("player", "unlocked_level", unlocked_level)
 	cfg.save(SAVE_PATH)
 
 
-func _make_card_style(bg: Color, border: Color = BORDER_SUBTLE) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.corner_radius_top_left = 16
-	sb.corner_radius_top_right = 16
-	sb.corner_radius_bottom_left = 16
-	sb.corner_radius_bottom_right = 16
-	sb.shadow_color = Color(0, 0, 0, 0.42)
-	sb.shadow_size = 16
-	sb.shadow_offset = Vector2(0, 7)
-	sb.content_margin_left = 24
-	sb.content_margin_right = 24
-	sb.content_margin_top = 20
-	sb.content_margin_bottom = 20
-	return sb
-
-
-func _make_pill_style(tint: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(tint.r, tint.g, tint.b, 0.16)
-	sb.border_color = Color(tint.r, tint.g, tint.b, 0.48)
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.corner_radius_top_left = 14
-	sb.corner_radius_top_right = 14
-	sb.corner_radius_bottom_left = 14
-	sb.corner_radius_bottom_right = 14
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	return sb
-
-
 func _style_button(btn: Button, is_primary: bool = false) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.corner_radius_top_left = 10
-	normal.corner_radius_top_right = 10
-	normal.corner_radius_bottom_left = 10
-	normal.corner_radius_bottom_right = 10
-	normal.content_margin_left = 12
-	normal.content_margin_right = 12
-	normal.content_margin_top = 6
-	normal.content_margin_bottom = 6
-
-	var hover := normal.duplicate() as StyleBoxFlat
-	var pressed := normal.duplicate() as StyleBoxFlat
-
-	if is_primary:
-		normal.bg_color = accent_color
-		normal.border_color = accent_color.darkened(0.28)
-		normal.border_width_left = 0
-		normal.border_width_right = 0
-		normal.border_width_top = 0
-		normal.border_width_bottom = 3
-
-		hover.bg_color = accent_color.lightened(0.10)
-		hover.border_color = accent_color.darkened(0.20)
-		hover.border_width_left = 0
-		hover.border_width_right = 0
-		hover.border_width_top = 0
-		hover.border_width_bottom = 3
-
-		pressed.bg_color = accent_color.darkened(0.08)
-		pressed.border_color = accent_color.darkened(0.32)
-		pressed.border_width_left = 0
-		pressed.border_width_right = 0
-		pressed.border_width_top = 0
-		pressed.border_width_bottom = 1
-		pressed.content_margin_top = 8
-		pressed.content_margin_bottom = 4
-
-		btn.add_theme_color_override("font_color", DARK_TEXT)
-		btn.add_theme_color_override("font_hover_color", DARK_TEXT)
-		btn.add_theme_color_override("font_focus_color", DARK_TEXT)
-		btn.add_theme_color_override("font_pressed_color", DARK_TEXT)
-	else:
-		normal.bg_color = Color(0.11, 0.15, 0.23, 0.88)
-		normal.border_color = Color(0.55, 0.66, 0.82, 0.30)
-		normal.border_width_left = 1
-		normal.border_width_right = 1
-		normal.border_width_top = 1
-		normal.border_width_bottom = 1
-
-		hover.bg_color = Color(0.16, 0.21, 0.31, 0.96)
-		hover.border_color = Color(0.76, 0.84, 0.96, 0.72)
-		hover.border_width_left = 1
-		hover.border_width_right = 1
-		hover.border_width_top = 1
-		hover.border_width_bottom = 1
-
-		pressed.bg_color = Color(0.09, 0.12, 0.19, 1.0)
-		pressed.border_color = accent_color
-		pressed.border_width_left = 1
-		pressed.border_width_right = 1
-		pressed.border_width_top = 1
-		pressed.border_width_bottom = 1
-
-		btn.add_theme_color_override("font_color", Color(0.92, 0.95, 0.99))
-		btn.add_theme_color_override("font_hover_color", Color(0.98, 0.99, 1.0))
-		btn.add_theme_color_override("font_focus_color", Color(0.98, 0.99, 1.0))
-		btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.99, 1.0))
-
-	var disabled_sb := StyleBoxFlat.new()
-	disabled_sb.bg_color = Color(0.08, 0.10, 0.15, 0.68)
-	disabled_sb.border_color = Color(0.30, 0.35, 0.44, 0.28)
-	disabled_sb.border_width_left = 1
-	disabled_sb.border_width_right = 1
-	disabled_sb.border_width_top = 1
-	disabled_sb.border_width_bottom = 1
-	disabled_sb.corner_radius_top_left = 10
-	disabled_sb.corner_radius_top_right = 10
-	disabled_sb.corner_radius_bottom_left = 10
-	disabled_sb.corner_radius_bottom_right = 10
-	disabled_sb.content_margin_left = 12
-	disabled_sb.content_margin_right = 12
-	disabled_sb.content_margin_top = 6
-	disabled_sb.content_margin_bottom = 6
-
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("focus", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", disabled_sb)
-	btn.add_theme_color_override("font_disabled_color", Color(0.48, 0.54, 0.62, 0.85))
+	UIThemeScript.style_button(btn, "primary" if is_primary else "secondary")
 
 
 func _make_centered_panel(width: float) -> PanelContainer:
@@ -404,10 +357,42 @@ func _make_centered_panel(width: float) -> PanelContainer:
 	panel.anchor_bottom = 0.5
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.add_theme_stylebox_override("panel", _make_card_style(PANEL_BG))
+	panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style())
 	add_child(panel)
 	_panel_base_widths[panel] = width
 	return panel
+
+
+func _make_section_label(text: String) -> Label:
+	var lbl := Label.new()
+	lbl.text = text.to_upper()
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	return lbl
+
+
+func _make_keycap_row(key_text: String, desc_text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var pill := PanelContainer.new()
+	pill.custom_minimum_size = Vector2(118, 0)
+	pill.add_theme_stylebox_override("panel", UIThemeScript.make_pill_style(UIThemeScript.SECONDARY, 0.14, 0.36))
+	var k_lbl := Label.new()
+	k_lbl.text = key_text
+	k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	k_lbl.add_theme_font_size_override("font_size", 12)
+	k_lbl.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	pill.add_child(k_lbl)
+	row.add_child(pill)
+
+	var d_lbl := Label.new()
+	d_lbl.text = desc_text
+	d_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d_lbl.add_theme_font_size_override("font_size", 13)
+	d_lbl.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
+	row.add_child(d_lbl)
+	return row
 
 
 func _apply_responsive_layout() -> void:
@@ -415,114 +400,185 @@ func _apply_responsive_layout() -> void:
 	if vp == null:
 		return
 	var vp_size: Vector2 = vp.get_visible_rect().size
-	var max_w: float = max(240.0, vp_size.x - 24.0)
+	var is_compact: bool = vp_size.x < 560.0
+	var max_w: float = maxf(260.0, vp_size.x - 24.0)
 	for panel in _panel_base_widths.keys():
 		if is_instance_valid(panel):
-			panel.custom_minimum_size.x = min(float(_panel_base_widths[panel]), max_w)
+			panel.custom_minimum_size.x = minf(float(_panel_base_widths[panel]), max_w)
+			panel.size.x = minf(panel.size.x, max_w)
+	if _menu_nav_grid and is_instance_valid(_menu_nav_grid):
+		_menu_nav_grid.columns = 2 if is_compact else 4
+	if _ch_grid and is_instance_valid(_ch_grid):
+		_ch_grid.columns = 2 if is_compact else 4
+	if _lvl_grid and is_instance_valid(_lvl_grid):
+		_lvl_grid.columns = 1 if is_compact else 2
+	if _menu_title_label and is_instance_valid(_menu_title_label):
+		_menu_title_label.add_theme_font_size_override("font_size", 21 if is_compact else 28)
 	if finish_panel and is_instance_valid(finish_panel):
-		finish_panel.custom_minimum_size.x = min(440.0, max_w)
+		finish_panel.custom_minimum_size.x = minf(480.0, max_w)
 	if _flag_scroll and is_instance_valid(_flag_scroll):
-		_flag_scroll.custom_minimum_size.x = min(560.0, max(220.0, vp_size.x - 72.0))
-		_flag_scroll.custom_minimum_size.y = min(320.0, max(160.0, vp_size.y - 250.0))
+		_flag_scroll.custom_minimum_size.x = minf(560.0, maxf(220.0, vp_size.x - 76.0))
+		_flag_scroll.custom_minimum_size.y = minf(310.0, maxf(150.0, vp_size.y - 280.0))
+	if _bag_scroll and is_instance_valid(_bag_scroll):
+		_bag_scroll.custom_minimum_size.x = minf(325.0, maxf(200.0, vp_size.x - 80.0))
+		_bag_scroll.custom_minimum_size.y = minf(280.0, maxf(140.0, vp_size.y - 300.0))
+	if _store_outer_scroll and is_instance_valid(_store_outer_scroll):
+		_store_outer_scroll.custom_minimum_size.y = minf(430.0, maxf(200.0, vp_size.y - 210.0))
 	if _settings_scroll and is_instance_valid(_settings_scroll):
-		_settings_scroll.custom_minimum_size.y = min(360.0, max(180.0, vp_size.y - 160.0))
+		_settings_scroll.custom_minimum_size.y = minf(400.0, maxf(170.0, vp_size.y - 190.0))
+	if _level_scroll and is_instance_valid(_level_scroll):
+		_level_scroll.custom_minimum_size.y = minf(360.0, maxf(160.0, vp_size.y - 220.0))
+	if _help_scroll and is_instance_valid(_help_scroll):
+		_help_scroll.custom_minimum_size.y = minf(370.0, maxf(170.0, vp_size.y - 190.0))
+	if _about_scroll and is_instance_valid(_about_scroll):
+		_about_scroll.custom_minimum_size.y = minf(350.0, maxf(170.0, vp_size.y - 190.0))
+	if bags_container is BoxContainer:
+		(bags_container as BoxContainer).vertical = is_compact
+	if menu_panel and is_instance_valid(menu_panel):
+		menu_panel.reset_size()
+	if ranking_panel and menu_panel and menu_panel.visible:
+		ranking_panel.visible = vp_size.x >= 960.0
 
 
-func _build_ui() -> void:
+func _build_ui(season_info: Dictionary) -> void:
 	var flag_lib = load("res://scripts/flag_library.gd")
+	var gear_cat = load("res://scripts/gear_catalog.gd")
+
+	# --- DIMMED ATMOSPHERIC BACKDROP (menus & pause) ---
+	dim_backdrop = ColorRect.new()
+	dim_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.48)
+	dim_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim_backdrop)
+
+	# Subtle animated atmospheric particles behind menu panels
+	_ambient_layer = Control.new()
+	_ambient_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ambient_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ambient_layer)
+	for i in range(18):
+		var dot := ColorRect.new()
+		var sz: float = randf_range(2.0, 4.5)
+		dot.size = Vector2(sz, sz)
+		dot.position = Vector2(randf_range(0.0, 1280.0), randf_range(0.0, 720.0))
+		dot.color = Color(1.0, 1.0, 1.0, randf_range(0.14, 0.34))
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ambient_layer.add_child(dot)
+		_ambient_dots.append({
+			"node": dot,
+			"vx": randf_range(-14.0, 14.0),
+			"vy": randf_range(16.0, 38.0),
+		})
 
 	# --- LOGIN PANEL ---
-	login_panel = _make_centered_panel(390)
+	login_panel = _make_centered_panel(410)
 	var login_vbox := VBoxContainer.new()
 	login_vbox.add_theme_constant_override("separation", 12)
 	login_panel.add_child(login_vbox)
 
+	var login_logo := TextureRect.new()
+	login_logo.texture = _icon_mountain
+	login_logo.custom_minimum_size = Vector2(56, 56)
+	login_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	login_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	login_vbox.add_child(login_logo)
+
 	var login_badge := Label.new()
-	login_badge.text = "ANNAPURNA EXPEDITION"
+	login_badge.text = "HIMALAYAN EXPEDITION"
 	login_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	login_badge.add_theme_font_size_override("font_size", 12)
-	login_badge.modulate = accent_color
+	login_badge.add_theme_font_size_override("font_size", 11)
+	login_badge.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	login_vbox.add_child(login_badge)
 
 	var login_title := Label.new()
 	login_title.text = "MOUNTAIN CLIMBER"
 	login_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	login_title.add_theme_font_size_override("font_size", 30)
+	login_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	login_vbox.add_child(login_title)
 
 	var login_sub := Label.new()
 	login_sub.text = "Claim your climber username or continue as Guest"
 	login_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	login_sub.modulate = Color(0.76, 0.85, 0.96)
+	login_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	login_sub.add_theme_font_size_override("font_size", 13)
+	login_sub.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	login_vbox.add_child(login_sub)
 
 	name_input = LineEdit.new()
 	name_input.placeholder_text = "Claim username (e.g. suman)..."
 	name_input.max_length = 18
-	name_input.custom_minimum_size = Vector2(0, 40)
+	name_input.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_line_edit(name_input)
+	name_input.text_submitted.connect(func(_t): ui_clicked.emit(); _on_login_pressed())
 	login_vbox.add_child(name_input)
 
 	var login_btn := Button.new()
 	login_btn.text = "LOGIN / CONTINUE"
-	login_btn.custom_minimum_size = Vector2(0, 44)
-	_style_button(login_btn, true)
+	login_btn.custom_minimum_size = Vector2(0, 46)
+	UIThemeScript.style_button(login_btn, "primary")
 	login_btn.pressed.connect(func(): ui_clicked.emit(); _on_login_pressed())
 	login_vbox.add_child(login_btn)
 
 	var guest_btn := Button.new()
 	guest_btn.text = "Play as Guest"
-	guest_btn.custom_minimum_size = Vector2(0, 38)
-	_style_button(guest_btn, false)
+	guest_btn.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_button(guest_btn, "ghost")
 	guest_btn.pressed.connect(func(): ui_clicked.emit(); _on_guest_pressed())
 	login_vbox.add_child(guest_btn)
 
-	# --- MODERN START MENU PANEL ---
-	menu_panel = _make_centered_panel(450)
+	# --- MAIN MENU PANEL ---
+	menu_panel = _make_centered_panel(464)
 	var menu_vbox := VBoxContainer.new()
-	menu_vbox.add_theme_constant_override("separation", 10)
+	menu_vbox.add_theme_constant_override("separation", 11)
 	menu_panel.add_child(menu_vbox)
 
-	var theme_mgr = load("res://scripts/theme_manager.gd")
-	var season_info: Dictionary = theme_mgr.get_current_theme()
-	var badge_pill := PanelContainer.new()
-	badge_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	badge_pill.add_theme_stylebox_override("panel", _make_pill_style(accent_color))
-	menu_vbox.add_child(badge_pill)
+	# Header: Logo + Season Pill + Title
+	var header_box := VBoxContainer.new()
+	header_box.add_theme_constant_override("separation", 4)
+	menu_vbox.add_child(header_box)
 
-	var menu_badge := Label.new()
-	menu_badge.text = str(season_info["badge"]).to_upper()
-	menu_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu_badge.add_theme_font_size_override("font_size", 11)
-	menu_badge.modulate = accent_color
-	badge_pill.add_child(menu_badge)
+	var title_row := HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 12)
+	header_box.add_child(title_row)
 
-	var title := Label.new()
-	title.text = "MOUNTAIN CLIMBER"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	menu_vbox.add_child(title)
+	var menu_logo := TextureRect.new()
+	menu_logo.texture = _icon_mountain
+	menu_logo.custom_minimum_size = Vector2(52, 52)
+	menu_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title_row.add_child(menu_logo)
 
+	var title_col := VBoxContainer.new()
+	title_col.add_theme_constant_override("separation", 1)
+	title_row.add_child(title_col)
+
+	_menu_title_label = Label.new()
+	_menu_title_label.text = "MOUNTAIN CLIMBER"
+	_menu_title_label.add_theme_font_size_override("font_size", 28)
+	_menu_title_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	title_col.add_child(_menu_title_label)
+
+	var badge_text: String = str(season_info.get("badge", "Himalayan Expedition")).replace("•", "-")
+	var subtitle := Label.new()
+	subtitle.text = "%s  |  8 Chapters  |  40 Peaks" % badge_text
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	title_col.add_child(subtitle)
+
+	# Profile summary card
 	var info_card := PanelContainer.new()
-	var info_style := _make_card_style(Color(0.10, 0.14, 0.22, 0.85), Color(0.55, 0.68, 0.85, 0.24))
-	info_style.content_margin_left = 14
-	info_style.content_margin_right = 14
-	info_style.content_margin_top = 10
-	info_style.content_margin_bottom = 10
-	info_style.shadow_size = 6
-	info_style.shadow_offset = Vector2(0, 3)
-	info_card.add_theme_stylebox_override("panel", info_style)
+	info_card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_CARD_SUBTLE, UIThemeScript.BORDER_SUBTLE, 12, 14, 10, 6))
 	menu_vbox.add_child(info_card)
 
 	var info_strip := HBoxContainer.new()
 	info_strip.add_theme_constant_override("separation", 12)
-	info_strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	info_card.add_child(info_strip)
 
-	# Left column: Flag preview + Climber name + Best time
 	var left_col := HBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.add_theme_constant_override("separation", 10)
-	left_col.alignment = BoxContainer.ALIGNMENT_BEGIN
 	info_strip.add_child(left_col)
 
 	menu_flag_preview = TextureRect.new()
@@ -538,26 +594,23 @@ func _build_ui() -> void:
 	left_col.add_child(left_meta)
 
 	welcome_label = Label.new()
-	welcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	welcome_label.add_theme_font_size_override("font_size", 14)
-	welcome_label.modulate = Color(0.95, 0.97, 1.0)
+	welcome_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	left_meta.add_child(welcome_label)
 
 	best_label = Label.new()
-	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	best_label.add_theme_font_size_override("font_size", 12)
-	best_label.modulate = Color(0.70, 0.84, 0.96)
+	best_label.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	left_meta.add_child(best_label)
 
-	# Right column: Rudraksha pill + Bag name
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	right_col.add_theme_constant_override("separation", 3)
+	right_col.add_theme_constant_override("separation", 4)
 	info_strip.add_child(right_col)
 
 	var rud_pill := PanelContainer.new()
 	rud_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
-	rud_pill.add_theme_stylebox_override("panel", _make_pill_style(YELLOW_ACCENT))
+	rud_pill.add_theme_stylebox_override("panel", UIThemeScript.make_pill_style(UIThemeScript.PRIMARY))
 	right_col.add_child(rud_pill)
 
 	var menu_rud_row := HBoxContainer.new()
@@ -565,176 +618,224 @@ func _build_ui() -> void:
 	menu_rud_row.add_theme_constant_override("separation", 5)
 	rud_pill.add_child(menu_rud_row)
 
-	var gear_cat_m = load("res://scripts/gear_catalog.gd")
 	var menu_rud_icon := TextureRect.new()
-	menu_rud_icon.texture = gear_cat_m.get_rudraksha_icon()
+	menu_rud_icon.texture = gear_cat.get_rudraksha_icon()
 	menu_rud_icon.custom_minimum_size = Vector2(18, 18)
 	menu_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	menu_rud_row.add_child(menu_rud_icon)
 
 	menu_rudraksha_label = Label.new()
 	menu_rudraksha_label.add_theme_font_size_override("font_size", 12)
-	menu_rudraksha_label.modulate = YELLOW_ACCENT
+	menu_rudraksha_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	menu_rud_row.add_child(menu_rudraksha_label)
 
 	menu_bag_label = Label.new()
 	menu_bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	menu_bag_label.add_theme_font_size_override("font_size", 12)
-	menu_bag_label.modulate = Color(0.76, 0.88, 1.0)
+	menu_bag_label.add_theme_font_size_override("font_size", 11)
+	menu_bag_label.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	right_col.add_child(menu_bag_label)
 
+	# Primary Play CTA
 	menu_play_btn = Button.new()
 	menu_play_btn.text = "PLAY LEVEL %d" % selected_level
-	menu_play_btn.custom_minimum_size = Vector2(0, 50)
-	_style_button(menu_play_btn, true)
+	menu_play_btn.icon = _icon_play
+	menu_play_btn.custom_minimum_size = Vector2(0, 52)
+	menu_play_btn.add_theme_font_size_override("font_size", 16)
+	UIThemeScript.style_button(menu_play_btn, "primary")
 	menu_play_btn.pressed.connect(func(): ui_clicked.emit(); play_level_pressed.emit(selected_level))
 	menu_vbox.add_child(menu_play_btn)
 
-	# Simple 2-column primary actions: Levels | Store
+	# Main 2-column actions: Levels | Store
 	var action_row := HBoxContainer.new()
 	action_row.add_theme_constant_override("separation", 10)
 	menu_vbox.add_child(action_row)
 
 	var levels_btn := Button.new()
-	levels_btn.text = "Levels"
+	levels_btn.text = "Mountains & Levels"
 	levels_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	levels_btn.custom_minimum_size = Vector2(0, 42)
-	_style_button(levels_btn, false)
+	levels_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(levels_btn, "secondary")
 	levels_btn.pressed.connect(func(): ui_clicked.emit(); show_levels())
 	action_row.add_child(levels_btn)
 
 	var store_btn := Button.new()
-	store_btn.text = "Store"
+	store_btn.text = "Base Camp Store"
 	store_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	store_btn.custom_minimum_size = Vector2(0, 42)
-	_style_button(store_btn, false)
+	store_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(store_btn, "secondary")
 	store_btn.pressed.connect(func(): ui_clicked.emit(); show_store("flags"))
 	action_row.add_child(store_btn)
 
-	# Clean bottom bar: Tutorial | Help | About
-	var nav_row := HBoxContainer.new()
-	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	nav_row.add_theme_constant_override("separation", 8)
-	menu_vbox.add_child(nav_row)
+	# Secondary 4-button utility bar: Tutorial | How to Play | Credits | Settings (4x1 desktop, 2x2 mobile!)
+	_menu_nav_grid = GridContainer.new()
+	_menu_nav_grid.columns = 4
+	_menu_nav_grid.add_theme_constant_override("h_separation", 8)
+	_menu_nav_grid.add_theme_constant_override("v_separation", 8)
+	menu_vbox.add_child(_menu_nav_grid)
 
 	var tut_btn := Button.new()
 	tut_btn.text = "Tutorial"
 	tut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tut_btn.custom_minimum_size = Vector2(0, 36)
-	_style_button(tut_btn, false)
+	tut_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(tut_btn, "ghost")
 	tut_btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(0))
-	nav_row.add_child(tut_btn)
+	_menu_nav_grid.add_child(tut_btn)
 
 	var help_btn := Button.new()
-	help_btn.text = "Help"
+	help_btn.text = "How to Play"
 	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	help_btn.custom_minimum_size = Vector2(0, 36)
-	_style_button(help_btn, false)
+	help_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(help_btn, "ghost")
 	help_btn.pressed.connect(func(): ui_clicked.emit(); show_help())
-	nav_row.add_child(help_btn)
+	_menu_nav_grid.add_child(help_btn)
 
 	var about_btn := Button.new()
-	about_btn.text = "About"
+	about_btn.text = "Credits"
 	about_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	about_btn.custom_minimum_size = Vector2(0, 36)
-	_style_button(about_btn, false)
+	about_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(about_btn, "ghost")
 	about_btn.pressed.connect(func(): ui_clicked.emit(); show_about())
-	nav_row.add_child(about_btn)
+	_menu_nav_grid.add_child(about_btn)
+
+	var menu_settings_btn := Button.new()
+	menu_settings_btn.text = "Settings"
+	menu_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_settings_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(menu_settings_btn, "ghost")
+	menu_settings_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
+	_menu_nav_grid.add_child(menu_settings_btn)
 
 	var controls_hint := Label.new()
-	controls_hint.text = "WASD / Arrows: Move  •  Space: Jump  •  Joystick on Mobile"
+	controls_hint.text = "WASD / Arrows: Move  |  Space: Jump  |  Shift: Stairs  |  Esc: Pause"
 	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls_hint.add_theme_font_size_override("font_size", 11)
-	controls_hint.modulate = Color(0.75, 0.80, 0.88)
+	controls_hint.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	menu_vbox.add_child(controls_hint)
 
-	# --- CHAPTER & LEVEL SELECT PANEL (8 Chapters x 5 Levels = 40, GRID STYLE!) ---
-	level_panel = _make_centered_panel(620)
+	# --- CHAPTER & LEVEL SELECTION PANEL ---
+	level_panel = _make_centered_panel(640)
 	var lvl_vbox := VBoxContainer.new()
 	lvl_vbox.add_theme_constant_override("separation", 10)
 	level_panel.add_child(lvl_vbox)
 
-	var lvl_title := Label.new()
-	lvl_title.text = "SELECT CHAPTER & LEVEL"
-	lvl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lvl_title.add_theme_font_size_override("font_size", 26)
-	lvl_title.modulate = accent_color
-	lvl_vbox.add_child(lvl_title)
+	var lvl_header := HBoxContainer.new()
+	lvl_header.alignment = BoxContainer.ALIGNMENT_CENTER
+	lvl_header.add_theme_constant_override("separation", 10)
+	lvl_vbox.add_child(lvl_header)
 
-	# 4x2 Nepali City Chapter Grid (8 Chapters!)
+	var lvl_title := Label.new()
+	lvl_title.text = "MOUNTAIN EXPEDITIONS"
+	lvl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lvl_title.add_theme_font_size_override("font_size", 24)
+	lvl_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	lvl_header.add_child(lvl_title)
+
+	_level_scroll = ScrollContainer.new()
+	_level_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_level_scroll.custom_minimum_size = Vector2(0, 340)
+	lvl_vbox.add_child(_level_scroll)
+
+	var lvl_inner := VBoxContainer.new()
+	lvl_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lvl_inner.add_theme_constant_override("separation", 10)
+	_level_scroll.add_child(lvl_inner)
+
+	lvl_inner.add_child(_make_section_label("Chapters (Real Nepal Routes)"))
+
 	var chapters_lib = load("res://scripts/chapters_data.gd")
-	var ch_grid := GridContainer.new()
-	ch_grid.columns = 4
-	ch_grid.add_theme_constant_override("h_separation", 6)
-	ch_grid.add_theme_constant_override("v_separation", 6)
-	lvl_vbox.add_child(ch_grid)
+	_ch_grid = GridContainer.new()
+	_ch_grid.columns = 4
+	_ch_grid.add_theme_constant_override("h_separation", 8)
+	_ch_grid.add_theme_constant_override("v_separation", 8)
+	lvl_inner.add_child(_ch_grid)
 
 	for ch_info in chapters_lib.CHAPTER_LIST:
 		var ch_num: int = int(ch_info["num"])
 		var cbtn := Button.new()
 		cbtn.text = str(ch_info["city"])
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cbtn.custom_minimum_size = Vector2(0, 34)
-		_style_button(cbtn, ch_num == selected_chapter)
+		cbtn.custom_minimum_size = Vector2(0, 38)
+		UIThemeScript.style_button(cbtn, "primary" if ch_num == selected_chapter else "secondary")
 		cbtn.pressed.connect(func(): ui_clicked.emit(); _on_chapter_picked(ch_num))
-		ch_grid.add_child(cbtn)
+		_ch_grid.add_child(cbtn)
 		chapter_buttons[ch_num] = cbtn
 
 	chapter_subtitle_label = Label.new()
 	chapter_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	chapter_subtitle_label.modulate = Color(0.76, 0.90, 1.0)
-	lvl_vbox.add_child(chapter_subtitle_label)
+	chapter_subtitle_label.add_theme_font_size_override("font_size", 13)
+	chapter_subtitle_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	lvl_inner.add_child(chapter_subtitle_label)
 
-	# Clean Grid-Style 5-Level cards inside the active chapter
-	var lvl_grid := GridContainer.new()
-	lvl_grid.columns = 2
-	lvl_grid.add_theme_constant_override("h_separation", 8)
-	lvl_grid.add_theme_constant_override("v_separation", 8)
-	lvl_vbox.add_child(lvl_grid)
+	_lvl_grid = GridContainer.new()
+	_lvl_grid.columns = 2
+	_lvl_grid.add_theme_constant_override("h_separation", 8)
+	_lvl_grid.add_theme_constant_override("v_separation", 8)
+	lvl_inner.add_child(_lvl_grid)
+
 	for slot in range(1, 6):
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(260, 56)
-		_style_button(btn, false)
+		btn.custom_minimum_size = Vector2(0, 58)
+		btn.clip_text = true
+		UIThemeScript.style_button(btn, "secondary")
 		var slot_copy: int = slot
 		btn.pressed.connect(func(): ui_clicked.emit(); _on_chapter_level_picked(slot_copy))
-		lvl_grid.add_child(btn)
+		_lvl_grid.add_child(btn)
 		level_buttons[slot] = btn
+
+	var lvl_footer := HBoxContainer.new()
+	lvl_footer.add_theme_constant_override("separation", 10)
+	lvl_vbox.add_child(lvl_footer)
+
+	var lvl_tut_btn := Button.new()
+	lvl_tut_btn.text = "Practice Tutorial"
+	lvl_tut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lvl_tut_btn.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_button(lvl_tut_btn, "ghost")
+	lvl_tut_btn.pressed.connect(func(): ui_clicked.emit(); _on_level_picked(0))
+	lvl_footer.add_child(lvl_tut_btn)
 
 	var lvl_back := Button.new()
 	lvl_back.text = "Back to Menu"
-	lvl_back.custom_minimum_size = Vector2(0, 38)
-	_style_button(lvl_back, false)
+	lvl_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lvl_back.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_button(lvl_back, "secondary")
 	lvl_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
-	lvl_vbox.add_child(lvl_back)
+	lvl_footer.add_child(lvl_back)
 
-	# --- BASE CAMP STORE (FLAGS & 360° BAGS) ---
-	store_panel = _make_centered_panel(620)
+	# --- BASE CAMP STORE ---
+	store_panel = _make_centered_panel(640)
 	var store_vbox := VBoxContainer.new()
-	store_vbox.add_theme_constant_override("separation", 12)
+	store_vbox.add_theme_constant_override("separation", 10)
 	store_panel.add_child(store_vbox)
 
 	var store_title := Label.new()
 	store_title.text = "BASE CAMP STORE"
 	store_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	store_title.add_theme_font_size_override("font_size", 28)
-	store_title.modulate = accent_color
+	store_title.add_theme_font_size_override("font_size", 24)
+	store_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	store_vbox.add_child(store_title)
+
+	var store_rud_pill := PanelContainer.new()
+	store_rud_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	store_rud_pill.add_theme_stylebox_override("panel", UIThemeScript.make_pill_style(UIThemeScript.PRIMARY))
+	store_vbox.add_child(store_rud_pill)
 
 	var store_rud_row := HBoxContainer.new()
 	store_rud_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	store_rud_row.add_theme_constant_override("separation", 6)
-	store_vbox.add_child(store_rud_row)
+	store_rud_pill.add_child(store_rud_row)
 
-	var gear_cat = load("res://scripts/gear_catalog.gd")
 	var store_rud_icon := TextureRect.new()
 	store_rud_icon.texture = gear_cat.get_rudraksha_icon()
-	store_rud_icon.custom_minimum_size = Vector2(22, 22)
+	store_rud_icon.custom_minimum_size = Vector2(20, 20)
 	store_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	store_rud_row.add_child(store_rud_icon)
 
 	store_rudraksha_label = Label.new()
-	store_rudraksha_label.modulate = YELLOW_ACCENT
+	store_rudraksha_label.add_theme_font_size_override("font_size", 13)
+	store_rudraksha_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	store_rud_row.add_child(store_rudraksha_label)
 
 	var tab_row := HBoxContainer.new()
@@ -744,37 +845,50 @@ func _build_ui() -> void:
 
 	tab_flags_btn = Button.new()
 	tab_flags_btn.text = "Flags"
-	tab_flags_btn.custom_minimum_size = Vector2(120, 36)
-	_style_button(tab_flags_btn, true)
+	tab_flags_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_flags_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(tab_flags_btn, "primary")
 	tab_flags_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("flags"))
 	tab_row.add_child(tab_flags_btn)
 
 	tab_bags_btn = Button.new()
-	tab_bags_btn.text = "Bags (360°)"
-	tab_bags_btn.custom_minimum_size = Vector2(135, 36)
-	_style_button(tab_bags_btn, false)
+	tab_bags_btn.text = "Bags 360"
+	tab_bags_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_bags_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(tab_bags_btn, "secondary")
 	tab_bags_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("bags"))
 	tab_row.add_child(tab_bags_btn)
 
 	tab_boots_btn = Button.new()
 	tab_boots_btn.text = "Boots"
-	tab_boots_btn.custom_minimum_size = Vector2(120, 36)
-	_style_button(tab_boots_btn, false)
+	tab_boots_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_boots_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(tab_boots_btn, "secondary")
 	tab_boots_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("boots"))
 	tab_row.add_child(tab_boots_btn)
 
 	tab_gloves_btn = Button.new()
 	tab_gloves_btn.text = "Gloves"
-	tab_gloves_btn.custom_minimum_size = Vector2(120, 36)
-	_style_button(tab_gloves_btn, false)
+	tab_gloves_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_gloves_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(tab_gloves_btn, "secondary")
 	tab_gloves_btn.pressed.connect(func(): ui_clicked.emit(); _switch_store_tab("gloves"))
 	tab_row.add_child(tab_gloves_btn)
 
-	# FLAGS TAB (scrollable grid for all 48 Asian countries!)
+	_store_outer_scroll = ScrollContainer.new()
+	_store_outer_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_store_outer_scroll.custom_minimum_size = Vector2(0, 350)
+	store_vbox.add_child(_store_outer_scroll)
+
+	var store_content := VBoxContainer.new()
+	store_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_store_outer_scroll.add_child(store_content)
+
+	# FLAGS TAB
 	flags_container = VBoxContainer.new()
-	store_vbox.add_child(flags_container)
+	store_content.add_child(flags_container)
 	_flag_scroll = ScrollContainer.new()
-	_flag_scroll.custom_minimum_size = Vector2(560, 320)
+	_flag_scroll.custom_minimum_size = Vector2(560, 310)
 	_flag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	flags_container.add_child(_flag_scroll)
 	var flag_grid := GridContainer.new()
@@ -784,45 +898,50 @@ func _build_ui() -> void:
 	_flag_scroll.add_child(flag_grid)
 
 	for fid in flag_lib.FLAG_ORDER:
-		var card := VBoxContainer.new()
-		card.add_theme_constant_override("separation", 4)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_CARD_SUBTLE, UIThemeScript.BORDER_SUBTLE, 10, 6, 6, 4))
+		var card_vb := VBoxContainer.new()
+		card_vb.add_theme_constant_override("separation", 5)
+		card.add_child(card_vb)
 		var tex_rect := TextureRect.new()
 		tex_rect.texture = flag_lib.get_flag_texture(fid)
-		tex_rect.custom_minimum_size = Vector2(110, 68)
+		tex_rect.custom_minimum_size = Vector2(104, 60)
 		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		card.add_child(tex_rect)
+		card_vb.add_child(tex_rect)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(124, 34)
-		_style_button(btn, false)
+		btn.custom_minimum_size = Vector2(114, 34)
+		btn.clip_text = true
+		UIThemeScript.style_button(btn, "secondary")
 		btn.pressed.connect(func(): ui_clicked.emit(); _on_flag_picked(fid))
-		card.add_child(btn)
+		card_vb.add_child(btn)
 		store_buttons[fid] = btn
 		flag_grid.add_child(card)
 
-	# BAGS TAB (with live 360° 3D SubViewport preview!)
-	bags_container = HBoxContainer.new()
+	# BAGS TAB (with live 360° 3D SubViewport preview)
+	bags_container = BoxContainer.new()
 	bags_container.visible = false
 	bags_container.add_theme_constant_override("separation", 16)
-	store_vbox.add_child(bags_container)
+	store_content.add_child(bags_container)
 
 	var preview_vbox := VBoxContainer.new()
+	preview_vbox.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	preview_vbox.add_theme_constant_override("separation", 6)
 	bags_container.add_child(preview_vbox)
 
 	var preview_frame := PanelContainer.new()
-	preview_frame.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.12, 0.19, 1.0), accent_color))
+	preview_frame.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_DARK, UIThemeScript.BORDER_ACTIVE, 14, 8, 8, 10))
 	preview_vbox.add_child(preview_frame)
 
 	var vp_container := SubViewportContainer.new()
-	vp_container.custom_minimum_size = Vector2(210, 210)
+	vp_container.custom_minimum_size = Vector2(200, 200)
 	vp_container.stretch = true
 	vp_container.gui_input.connect(_on_bag_preview_input)
 	preview_frame.add_child(vp_container)
 
 	var vp := SubViewport.new()
-	vp.size = Vector2i(210, 210)
+	vp.size = Vector2i(200, 200)
 	vp.own_world_3d = true
 	vp.transparent_bg = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -831,30 +950,31 @@ func _build_ui() -> void:
 
 	bag_preview_title = Label.new()
 	bag_preview_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bag_preview_title.modulate = accent_color
+	bag_preview_title.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	preview_vbox.add_child(bag_preview_title)
 
 	var drag_hint := Label.new()
-	drag_hint.text = "Drag to spin 360°"
+	drag_hint.text = "Drag to rotate 360 deg"
 	drag_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	drag_hint.add_theme_font_size_override("font_size", 11)
-	drag_hint.modulate = Color(0.75, 0.82, 0.90)
+	drag_hint.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	preview_vbox.add_child(drag_hint)
 
-	var bag_scroll := ScrollContainer.new()
-	bag_scroll.custom_minimum_size = Vector2(325, 310)
-	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bags_container.add_child(bag_scroll)
+	_bag_scroll = ScrollContainer.new()
+	_bag_scroll.custom_minimum_size = Vector2(325, 290)
+	_bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bags_container.add_child(_bag_scroll)
 	var bag_grid := GridContainer.new()
 	bag_grid.columns = 2
 	bag_grid.add_theme_constant_override("h_separation", 8)
 	bag_grid.add_theme_constant_override("v_separation", 8)
-	bag_scroll.add_child(bag_grid)
+	_bag_scroll.add_child(bag_grid)
 
 	for bid in flag_lib.FLAG_ORDER:
 		var bbtn := Button.new()
-		bbtn.custom_minimum_size = Vector2(148, 42)
-		_style_button(bbtn, false)
+		bbtn.custom_minimum_size = Vector2(146, 42)
+		bbtn.clip_text = true
+		UIThemeScript.style_button(bbtn, "secondary")
 		bbtn.pressed.connect(func(): ui_clicked.emit(); _on_bag_picked(bid))
 		bag_buttons[bid] = bbtn
 		bag_grid.add_child(bbtn)
@@ -862,7 +982,7 @@ func _build_ui() -> void:
 	# BOOTS TAB
 	boots_container = VBoxContainer.new()
 	boots_container.visible = false
-	store_vbox.add_child(boots_container)
+	store_content.add_child(boots_container)
 	var boots_grid := GridContainer.new()
 	boots_grid.columns = 2
 	boots_grid.add_theme_constant_override("h_separation", 10)
@@ -870,8 +990,9 @@ func _build_ui() -> void:
 	boots_container.add_child(boots_grid)
 	for boot_id in gear_cat.BOOTS_ORDER:
 		var b_btn := Button.new()
-		b_btn.custom_minimum_size = Vector2(260, 48)
-		_style_button(b_btn, false)
+		b_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_btn.custom_minimum_size = Vector2(220, 50)
+		UIThemeScript.style_button(b_btn, "secondary")
 		var bc: String = boot_id
 		b_btn.pressed.connect(func(): ui_clicked.emit(); _on_boot_picked(bc))
 		boot_buttons[boot_id] = b_btn
@@ -880,7 +1001,7 @@ func _build_ui() -> void:
 	# GLOVES TAB
 	gloves_container = VBoxContainer.new()
 	gloves_container.visible = false
-	store_vbox.add_child(gloves_container)
+	store_content.add_child(gloves_container)
 	var gloves_grid := GridContainer.new()
 	gloves_grid.columns = 2
 	gloves_grid.add_theme_constant_override("h_separation", 10)
@@ -888,8 +1009,9 @@ func _build_ui() -> void:
 	gloves_container.add_child(gloves_grid)
 	for glove_id in gear_cat.GLOVES_ORDER:
 		var g_btn := Button.new()
-		g_btn.custom_minimum_size = Vector2(260, 48)
-		_style_button(g_btn, false)
+		g_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g_btn.custom_minimum_size = Vector2(220, 50)
+		UIThemeScript.style_button(g_btn, "secondary")
 		var gc: String = glove_id
 		g_btn.pressed.connect(func(): ui_clicked.emit(); _on_glove_picked(gc))
 		glove_buttons[glove_id] = g_btn
@@ -897,12 +1019,12 @@ func _build_ui() -> void:
 
 	var back_btn := Button.new()
 	back_btn.text = "Back to Menu"
-	back_btn.custom_minimum_size = Vector2(0, 40)
-	_style_button(back_btn, false)
+	back_btn.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(back_btn, "secondary")
 	back_btn.pressed.connect(func(): ui_clicked.emit(); show_menu())
 	store_vbox.add_child(back_btn)
 
-	# --- IN-GAME HUD ---
+	# --- MINIMAL GAMEPLAY HUD ---
 	hud_root = Control.new()
 	hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -910,109 +1032,201 @@ func _build_ui() -> void:
 
 	var hud_card := PanelContainer.new()
 	hud_card.position = Vector2(16, 16)
-	hud_card.custom_minimum_size = Vector2(240, 0)
-	hud_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.15, 0.78)))
+	hud_card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.PANEL_BG_HUD, UIThemeScript.BORDER_SUBTLE, 14, 14, 10, 8))
 	hud_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(hud_card)
 
+	var hud_hbox := HBoxContainer.new()
+	hud_hbox.add_theme_constant_override("separation", 12)
+	hud_card.add_child(hud_hbox)
+
+	hud_flag_preview = TextureRect.new()
+	hud_flag_preview.custom_minimum_size = Vector2(38, 26)
+	hud_flag_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hud_flag_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hud_flag_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud_hbox.add_child(hud_flag_preview)
+
 	var hud_vbox := VBoxContainer.new()
-	hud_vbox.add_theme_constant_override("separation", 4)
-	hud_card.add_child(hud_vbox)
+	hud_vbox.add_theme_constant_override("separation", 2)
+	hud_hbox.add_child(hud_vbox)
+
+	var hud_top_line := HBoxContainer.new()
+	hud_top_line.add_theme_constant_override("separation", 8)
+	hud_vbox.add_child(hud_top_line)
 
 	hud_name_label = Label.new()
-	hud_name_label.modulate = accent_color
-	hud_vbox.add_child(hud_name_label)
+	hud_name_label.add_theme_font_size_override("font_size", 13)
+	hud_name_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	hud_top_line.add_child(hud_name_label)
 
 	hud_level_label = Label.new()
-	hud_level_label.modulate = Color(0.75, 0.90, 1.0)
-	hud_vbox.add_child(hud_level_label)
+	hud_level_label.add_theme_font_size_override("font_size", 12)
+	hud_level_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	hud_top_line.add_child(hud_level_label)
+
+	var hud_bot_line := HBoxContainer.new()
+	hud_bot_line.add_theme_constant_override("separation", 10)
+	hud_vbox.add_child(hud_bot_line)
 
 	hud_timer_label = Label.new()
-	hud_timer_label.text = "Time: 00:00"
-	hud_timer_label.add_theme_font_size_override("font_size", 18)
-	hud_vbox.add_child(hud_timer_label)
+	hud_timer_label.text = "00:00"
+	hud_timer_label.add_theme_font_size_override("font_size", 16)
+	hud_timer_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	hud_bot_line.add_child(hud_timer_label)
 
 	hud_cp_label = Label.new()
-	hud_cp_label.modulate = Color(0.45, 0.95, 0.58)
-	hud_vbox.add_child(hud_cp_label)
+	hud_cp_label.add_theme_font_size_override("font_size", 12)
+	hud_cp_label.add_theme_color_override("font_color", UIThemeScript.SUCCESS)
+	hud_bot_line.add_child(hud_cp_label)
+
+	var hud_rud_row := HBoxContainer.new()
+	hud_rud_row.add_theme_constant_override("separation", 4)
+	hud_bot_line.add_child(hud_rud_row)
+
+	var hud_rud_icon := TextureRect.new()
+	hud_rud_icon.texture = gear_cat.get_rudraksha_icon()
+	hud_rud_icon.custom_minimum_size = Vector2(16, 16)
+	hud_rud_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hud_rud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud_rud_row.add_child(hud_rud_icon)
+
+	hud_rudraksha_label = Label.new()
+	hud_rudraksha_label.add_theme_font_size_override("font_size", 12)
+	hud_rudraksha_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	hud_rud_row.add_child(hud_rudraksha_label)
+
+	# Toast Notification Pill
+	toast_pill = PanelContainer.new()
+	toast_pill.anchor_left = 0.5
+	toast_pill.anchor_right = 0.5
+	toast_pill.anchor_top = 0.14
+	toast_pill.anchor_bottom = 0.14
+	toast_pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast_pill.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.88), UIThemeScript.BORDER_ACTIVE, 18, 18, 8, 10))
+	toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_pill.visible = false
+	hud_root.add_child(toast_pill)
 
 	toast_label = Label.new()
-	toast_label.anchor_left = 0.5
-	toast_label.anchor_right = 0.5
-	toast_label.anchor_top = 0.14
-	toast_label.anchor_bottom = 0.14
-	toast_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label.add_theme_font_size_override("font_size", 26)
-	toast_label.modulate = Color(0.35, 1.0, 0.5)
-	toast_label.visible = false
-	hud_root.add_child(toast_label)
+	toast_label.add_theme_font_size_override("font_size", 18)
+	toast_label.add_theme_color_override("font_color", UIThemeScript.SUCCESS)
+	toast_pill.add_child(toast_label)
+
+	# Top-right Pause button (only visible in HUD)
+	hud_pause_btn = Button.new()
+	hud_pause_btn.text = ""
+	hud_pause_btn.icon = _icon_pause
+	hud_pause_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_pause_btn.expand_icon = true
+	hud_pause_btn.tooltip_text = "Pause (Esc)"
+	hud_pause_btn.custom_minimum_size = Vector2(44, 44)
+	hud_pause_btn.anchor_left = 1.0
+	hud_pause_btn.anchor_right = 1.0
+	hud_pause_btn.anchor_top = 0.0
+	hud_pause_btn.anchor_bottom = 0.0
+	hud_pause_btn.offset_left = -114
+	hud_pause_btn.offset_right = -70
+	hud_pause_btn.offset_top = 16
+	hud_pause_btn.offset_bottom = 60
+	UIThemeScript.style_button(hud_pause_btn, "secondary")
+	hud_pause_btn.pressed.connect(func(): ui_clicked.emit(); pause_pressed.emit())
+	hud_root.add_child(hud_pause_btn)
 
 	_build_touch_controls()
 
 	# --- PAUSE PANEL ---
-	pause_panel = _make_centered_panel(320)
+	pause_panel = _make_centered_panel(340)
 	var pause_vbox := VBoxContainer.new()
 	pause_vbox.add_theme_constant_override("separation", 10)
 	pause_panel.add_child(pause_vbox)
 
+	var pause_badge := Label.new()
+	pause_badge.text = "EXPEDITION PAUSED"
+	pause_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_badge.add_theme_font_size_override("font_size", 11)
+	pause_badge.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
+	pause_vbox.add_child(pause_badge)
+
 	var pause_title := Label.new()
 	pause_title.text = "PAUSED"
 	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_title.add_theme_font_size_override("font_size", 26)
-	pause_title.modulate = accent_color
+	pause_title.add_theme_font_size_override("font_size", 28)
+	pause_title.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	pause_vbox.add_child(pause_title)
 
 	var resume_btn := Button.new()
-	resume_btn.text = "Resume"
-	resume_btn.custom_minimum_size = Vector2(0, 42)
-	_style_button(resume_btn, true)
+	resume_btn.text = "Resume Climb"
+	resume_btn.icon = _icon_play
+	resume_btn.custom_minimum_size = Vector2(0, 46)
+	UIThemeScript.style_button(resume_btn, "primary")
 	resume_btn.pressed.connect(func(): ui_clicked.emit(); resume_pressed.emit())
 	pause_vbox.add_child(resume_btn)
 
 	var restart_btn := Button.new()
 	restart_btn.text = "Restart Level"
-	restart_btn.custom_minimum_size = Vector2(0, 40)
-	_style_button(restart_btn, false)
+	restart_btn.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(restart_btn, "secondary")
 	restart_btn.pressed.connect(func(): ui_clicked.emit(); restart_pressed.emit())
 	pause_vbox.add_child(restart_btn)
 
+	var pause_settings_btn := Button.new()
+	pause_settings_btn.text = "Settings"
+	pause_settings_btn.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(pause_settings_btn, "secondary")
+	pause_settings_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
+	pause_vbox.add_child(pause_settings_btn)
+
 	var menu_btn := Button.new()
 	menu_btn.text = "Main Menu"
-	menu_btn.custom_minimum_size = Vector2(0, 40)
-	_style_button(menu_btn, false)
+	menu_btn.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(menu_btn, "danger")
 	menu_btn.pressed.connect(func(): ui_clicked.emit(); menu_pressed.emit())
 	pause_vbox.add_child(menu_btn)
 
-	# --- FINISH PANEL (top-center so confetti & orbiting camera stay clear!) ---
+	# --- VICTORY / SUMMIT PANEL (top-center so confetti & orbit cam stay clear!) ---
 	finish_panel = PanelContainer.new()
-	finish_panel.custom_minimum_size = Vector2(440, 0)
+	finish_panel.custom_minimum_size = Vector2(480, 0)
 	finish_panel.anchor_left = 0.5
 	finish_panel.anchor_right = 0.5
 	finish_panel.anchor_top = 0.04
 	finish_panel.anchor_bottom = 0.04
 	finish_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	finish_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.15, 0.84)))
+	finish_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.90), UIThemeScript.BORDER_ACTIVE, 16, 22, 18, 16))
 	add_child(finish_panel)
 	var fin_vbox := VBoxContainer.new()
-	fin_vbox.add_theme_constant_override("separation", 8)
+	fin_vbox.add_theme_constant_override("separation", 10)
 	finish_panel.add_child(fin_vbox)
+
+	var fin_badge := Label.new()
+	fin_badge.text = "SUMMIT ACHIEVED"
+	fin_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fin_badge.add_theme_font_size_override("font_size", 11)
+	fin_badge.add_theme_color_override("font_color", UIThemeScript.SUCCESS)
+	fin_vbox.add_child(fin_badge)
 
 	finish_title_label = Label.new()
 	finish_title_label.text = "CONGRATULATIONS!"
 	finish_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	finish_title_label.add_theme_font_size_override("font_size", 30)
-	finish_title_label.modulate = accent_color
+	finish_title_label.add_theme_font_size_override("font_size", 28)
+	finish_title_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	fin_vbox.add_child(finish_title_label)
 
 	finish_sub_label = Label.new()
 	finish_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	finish_sub_label.modulate = Color(0.85, 0.94, 1.0)
+	finish_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	finish_sub_label.add_theme_font_size_override("font_size", 13)
+	finish_sub_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
 	fin_vbox.add_child(finish_sub_label)
 
-	finish_stats_label = Label.new()
-	finish_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fin_vbox.add_child(finish_stats_label)
+	var stat_row := HBoxContainer.new()
+	stat_row.add_theme_constant_override("separation", 8)
+	fin_vbox.add_child(stat_row)
+
+	finish_stat_time = _make_stat_box(stat_row, "TIME", "00:00", UIThemeScript.TEXT_MAIN)
+	finish_stat_best = _make_stat_box(stat_row, "BEST", "--:--", UIThemeScript.SECONDARY)
+	finish_stat_reward = _make_stat_box(stat_row, "REWARD", "+2", UIThemeScript.PRIMARY)
 
 	var fin_btn_row := HBoxContainer.new()
 	fin_btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1021,51 +1235,51 @@ func _build_ui() -> void:
 
 	finish_next_btn = Button.new()
 	finish_next_btn.text = "Next Level"
-	finish_next_btn.custom_minimum_size = Vector2(130, 42)
-	_style_button(finish_next_btn, true)
+	finish_next_btn.icon = _icon_play
+	finish_next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	finish_next_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(finish_next_btn, "primary")
 	finish_next_btn.pressed.connect(func(): ui_clicked.emit(); next_level_pressed.emit())
 	fin_btn_row.add_child(finish_next_btn)
 
 	var fin_again_btn := Button.new()
 	fin_again_btn.text = "Replay"
-	fin_again_btn.custom_minimum_size = Vector2(105, 42)
-	_style_button(fin_again_btn, false)
+	fin_again_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fin_again_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(fin_again_btn, "secondary")
 	fin_again_btn.pressed.connect(func(): ui_clicked.emit(); restart_pressed.emit())
 	fin_btn_row.add_child(fin_again_btn)
 
 	var fin_menu_btn := Button.new()
 	fin_menu_btn.text = "Menu"
-	fin_menu_btn.custom_minimum_size = Vector2(105, 42)
-	_style_button(fin_menu_btn, false)
+	fin_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fin_menu_btn.custom_minimum_size = Vector2(0, 44)
+	UIThemeScript.style_button(fin_menu_btn, "ghost")
 	fin_menu_btn.pressed.connect(func(): ui_clicked.emit(); menu_pressed.emit())
 	fin_btn_row.add_child(fin_menu_btn)
 
-	_refresh_flag_ui()
-	_refresh_bag_ui()
-	_refresh_level_ui()
-
-	# --- TOP-RIGHT CORNER SETTINGS GEAR ICON (procedural ImageTexture so web fonts never break!) ---
+	# --- TOP-RIGHT CORNER SETTINGS GEAR ICON ---
 	settings_gear_btn = Button.new()
 	settings_gear_btn.text = ""
-	settings_gear_btn.icon = _create_gear_icon()
+	settings_gear_btn.icon = _icon_gear
 	settings_gear_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_gear_btn.expand_icon = true
 	settings_gear_btn.tooltip_text = "Settings & Profile"
-	settings_gear_btn.custom_minimum_size = Vector2(46, 46)
+	settings_gear_btn.custom_minimum_size = Vector2(44, 44)
 	settings_gear_btn.anchor_left = 1.0
 	settings_gear_btn.anchor_right = 1.0
 	settings_gear_btn.anchor_top = 0.0
 	settings_gear_btn.anchor_bottom = 0.0
-	settings_gear_btn.offset_left = -62
+	settings_gear_btn.offset_left = -60
 	settings_gear_btn.offset_right = -16
 	settings_gear_btn.offset_top = 16
-	settings_gear_btn.offset_bottom = 62
-	_style_button(settings_gear_btn, false)
+	settings_gear_btn.offset_bottom = 60
+	UIThemeScript.style_button(settings_gear_btn, "secondary")
 	settings_gear_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
 	add_child(settings_gear_btn)
 
 	# --- SETTINGS & PROFILE PANEL ---
-	settings_panel = _make_centered_panel(460)
+	settings_panel = _make_centered_panel(480)
 	var set_outer_vbox := VBoxContainer.new()
 	set_outer_vbox.add_theme_constant_override("separation", 10)
 	settings_panel.add_child(set_outer_vbox)
@@ -1073,45 +1287,57 @@ func _build_ui() -> void:
 	var set_title := Label.new()
 	set_title.text = "SETTINGS & PROFILE"
 	set_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	set_title.add_theme_font_size_override("font_size", 26)
-	set_title.modulate = accent_color
+	set_title.add_theme_font_size_override("font_size", 24)
+	set_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	set_outer_vbox.add_child(set_title)
 
 	_settings_scroll = ScrollContainer.new()
 	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_settings_scroll.custom_minimum_size = Vector2(0, 340)
+	_settings_scroll.custom_minimum_size = Vector2(0, 380)
 	set_outer_vbox.add_child(_settings_scroll)
 
 	var set_vbox := VBoxContainer.new()
 	set_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	set_vbox.add_theme_constant_override("separation", 10)
+	set_vbox.add_theme_constant_override("separation", 9)
 	_settings_scroll.add_child(set_vbox)
 
-	var prof_lbl := Label.new()
-	prof_lbl.text = "Claimed Username:"
-	prof_lbl.modulate = Color(0.84, 0.90, 0.98)
-	set_vbox.add_child(prof_lbl)
+	# Audio
+	set_vbox.add_child(_make_section_label("Audio"))
 
-	settings_name_input = LineEdit.new()
-	settings_name_input.placeholder_text = "Enter username..."
-	settings_name_input.max_length = 18
-	settings_name_input.custom_minimum_size = Vector2(0, 38)
-	set_vbox.add_child(settings_name_input)
+	settings_music_label = Label.new()
+	settings_music_label.text = "Ambience (Wind) Volume: %d%%" % int(round(music_volume * 100.0))
+	settings_music_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
+	set_vbox.add_child(settings_music_label)
 
-	var save_prof_btn := Button.new()
-	save_prof_btn.text = "Save Profile"
-	save_prof_btn.custom_minimum_size = Vector2(0, 38)
-	_style_button(save_prof_btn, true)
-	save_prof_btn.pressed.connect(func(): ui_clicked.emit(); _on_save_settings_profile())
-	set_vbox.add_child(save_prof_btn)
+	settings_music_slider = HSlider.new()
+	settings_music_slider.min_value = 0.0
+	settings_music_slider.max_value = 1.0
+	settings_music_slider.step = 0.05
+	settings_music_slider.value = music_volume
+	UIThemeScript.style_slider(settings_music_slider)
+	settings_music_slider.value_changed.connect(_on_music_slider_changed)
+	set_vbox.add_child(settings_music_slider)
 
-	settings_stats_label = Label.new()
-	settings_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	settings_stats_label.modulate = Color(0.75, 0.90, 1.0)
-	set_vbox.add_child(settings_stats_label)
+	settings_sfx_label = Label.new()
+	settings_sfx_label.text = "SFX Volume: %d%%" % int(round(sfx_volume * 100.0))
+	settings_sfx_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
+	set_vbox.add_child(settings_sfx_label)
+
+	settings_sfx_slider = HSlider.new()
+	settings_sfx_slider.min_value = 0.0
+	settings_sfx_slider.max_value = 1.0
+	settings_sfx_slider.step = 0.05
+	settings_sfx_slider.value = sfx_volume
+	UIThemeScript.style_slider(settings_sfx_slider)
+	settings_sfx_slider.value_changed.connect(_on_sfx_slider_changed)
+	set_vbox.add_child(settings_sfx_slider)
+
+	# Controls
+	set_vbox.add_child(_make_section_label("Controls & Graphics"))
 
 	settings_sens_label = Label.new()
 	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
+	settings_sens_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
 	set_vbox.add_child(settings_sens_label)
 
 	settings_sens_slider = HSlider.new()
@@ -1119,6 +1345,7 @@ func _build_ui() -> void:
 	settings_sens_slider.max_value = 0.008
 	settings_sens_slider.step = 0.0005
 	settings_sens_slider.value = mouse_sens
+	UIThemeScript.style_slider(settings_sens_slider)
 	settings_sens_slider.value_changed.connect(_on_sens_slider_changed)
 	set_vbox.add_child(settings_sens_slider)
 
@@ -1132,7 +1359,7 @@ func _build_ui() -> void:
 	settings_mute_btn.text = "Sound: ON"
 	settings_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_mute_btn.custom_minimum_size = Vector2(0, 38)
-	_style_button(settings_mute_btn, false)
+	UIThemeScript.style_button(settings_mute_btn, "secondary")
 	settings_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	toggle_grid.add_child(settings_mute_btn)
 
@@ -1140,7 +1367,7 @@ func _build_ui() -> void:
 	settings_touch_btn.text = "Touch: ON" if touch_enabled else "Touch: OFF"
 	settings_touch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_touch_btn.custom_minimum_size = Vector2(0, 38)
-	_style_button(settings_touch_btn, false)
+	UIThemeScript.style_button(settings_touch_btn, "secondary")
 	settings_touch_btn.pressed.connect(_on_toggle_touch_controls)
 	toggle_grid.add_child(settings_touch_btn)
 
@@ -1148,7 +1375,7 @@ func _build_ui() -> void:
 	settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
 	settings_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_quality_btn.custom_minimum_size = Vector2(0, 38)
-	_style_button(settings_quality_btn, false)
+	UIThemeScript.style_button(settings_quality_btn, "secondary")
 	settings_quality_btn.pressed.connect(_on_cycle_quality)
 	toggle_grid.add_child(settings_quality_btn)
 
@@ -1156,89 +1383,180 @@ func _build_ui() -> void:
 	settings_auto_jump_btn.text = "Auto Jump: ON" if auto_jump_enabled else "Auto Jump: OFF"
 	settings_auto_jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_auto_jump_btn.custom_minimum_size = Vector2(0, 38)
-	_style_button(settings_auto_jump_btn, false)
+	UIThemeScript.style_button(settings_auto_jump_btn, "secondary")
 	settings_auto_jump_btn.pressed.connect(_on_toggle_auto_jump)
 	toggle_grid.add_child(settings_auto_jump_btn)
 
+	settings_fullscreen_btn = Button.new()
+	settings_fullscreen_btn.text = "Fullscreen"
+	settings_fullscreen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_fullscreen_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(settings_fullscreen_btn, "secondary")
+	settings_fullscreen_btn.pressed.connect(_on_toggle_fullscreen)
+	toggle_grid.add_child(settings_fullscreen_btn)
+
+	settings_motion_btn = Button.new()
+	settings_motion_btn.text = "Motion: Reduced" if reduced_motion else "Motion: Full"
+	settings_motion_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_motion_btn.custom_minimum_size = Vector2(0, 38)
+	UIThemeScript.style_button(settings_motion_btn, "secondary")
+	settings_motion_btn.pressed.connect(_on_toggle_reduced_motion)
+	toggle_grid.add_child(settings_motion_btn)
+
+	# Profile
+	set_vbox.add_child(_make_section_label("Climber Profile"))
+
+	settings_name_input = LineEdit.new()
+	settings_name_input.placeholder_text = "Enter username..."
+	settings_name_input.max_length = 18
+	settings_name_input.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_line_edit(settings_name_input)
+	set_vbox.add_child(settings_name_input)
+
+	var save_prof_btn := Button.new()
+	save_prof_btn.text = "Save Profile"
+	save_prof_btn.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_button(save_prof_btn, "primary")
+	save_prof_btn.pressed.connect(func(): ui_clicked.emit(); _on_save_settings_profile())
+	set_vbox.add_child(save_prof_btn)
+
+	settings_stats_label = Label.new()
+	settings_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings_stats_label.add_theme_font_size_override("font_size", 12)
+	settings_stats_label.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
+	set_vbox.add_child(settings_stats_label)
+
+	var set_footer := HBoxContainer.new()
+	set_footer.add_theme_constant_override("separation", 10)
+	set_outer_vbox.add_child(set_footer)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "Reset Defaults"
+	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_btn.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_button(reset_btn, "danger")
+	reset_btn.pressed.connect(func(): ui_clicked.emit(); _on_reset_settings())
+	set_footer.add_child(reset_btn)
+
 	var set_close := Button.new()
 	set_close.text = "Back"
-	set_close.custom_minimum_size = Vector2(0, 38)
-	_style_button(set_close, false)
+	set_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	set_close.custom_minimum_size = Vector2(0, 40)
+	UIThemeScript.style_button(set_close, "secondary")
 	set_close.pressed.connect(func(): ui_clicked.emit(); _close_overlay())
-	set_outer_vbox.add_child(set_close)
+	set_footer.add_child(set_close)
 
-	# --- HELP / CONTROLS PANEL ---
-	help_panel = _make_centered_panel(470)
+	# --- HELP / HOW TO PLAY PANEL ---
+	help_panel = _make_centered_panel(500)
 	var help_vbox := VBoxContainer.new()
 	help_vbox.add_theme_constant_override("separation", 10)
 	help_panel.add_child(help_vbox)
 
 	var help_title := Label.new()
-	help_title.text = "HELP & CONTROLS"
+	help_title.text = "HOW TO PLAY"
 	help_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help_title.add_theme_font_size_override("font_size", 26)
-	help_title.modulate = accent_color
+	help_title.add_theme_font_size_override("font_size", 24)
+	help_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	help_vbox.add_child(help_title)
 
-	var help_body := Label.new()
-	help_body.text = (
-		"•  W / Up Arrow  —  Move Forward\n" +
-		"•  S / Down Arrow  —  Move Backward\n" +
-		"•  A / Left Arrow  —  Move Left\n" +
-		"•  D / Right Arrow  —  Move Right\n" +
-		"•  SPACE  —  Jump over gaps & obstacles\n" +
-		"•  SHIFT + W / Up  —  Sprint & Climb Stone Stairs (Sidi)\n" +
-		"•  MOUSE / TOUCH DRAG  —  Look around\n" +
-		"•  ESC  —  Pause game & free mouse cursor\n" +
-		"•  BASE CAMP STORE  —  Choose Asian Flags & 360° Bags\n" +
-		"•  Gear Icon (Top-Right)  —  Profile, Sound, Touch & Sensitivity\n" +
-		"•  Menu Keys  —  Up/Down Arrows & Enter to select"
-	)
-	help_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help_body.modulate = Color(0.90, 0.94, 0.99)
-	help_vbox.add_child(help_body)
+	_help_scroll = ScrollContainer.new()
+	_help_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_help_scroll.custom_minimum_size = Vector2(0, 340)
+	help_vbox.add_child(_help_scroll)
+
+	var help_inner := VBoxContainer.new()
+	help_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_inner.add_theme_constant_override("separation", 8)
+	_help_scroll.add_child(help_inner)
+
+	help_inner.add_child(_make_section_label("Keyboard & Mouse"))
+	help_inner.add_child(_make_keycap_row("W / Up", "Move forward along the mountain trail"))
+	help_inner.add_child(_make_keycap_row("S / Down", "Move backward"))
+	help_inner.add_child(_make_keycap_row("A / D / L / R", "Move left or right across the path"))
+	help_inner.add_child(_make_keycap_row("SPACE", "Jump over gaps, rocks, and obstacles"))
+	help_inner.add_child(_make_keycap_row("SHIFT + Move", "Sprint and climb stone stairs (Sidi)"))
+	help_inner.add_child(_make_keycap_row("Mouse Drag", "Rotate third-person camera"))
+	help_inner.add_child(_make_keycap_row("ESC", "Pause game and unlock cursor"))
+
+	help_inner.add_child(_make_section_label("Mobile & Touch"))
+	help_inner.add_child(_make_keycap_row("Left Joystick", "360 deg movement (drag anywhere on pad)"))
+	help_inner.add_child(_make_keycap_row("JUMP Button", "Jump (or enable Auto Jump in Settings)"))
+	help_inner.add_child(_make_keycap_row("RUN Button", "Hold to sprint up stone stairs"))
+	help_inner.add_child(_make_keycap_row("Screen Drag", "Look around with the camera"))
+
+	help_inner.add_child(_make_section_label("Expedition Goal"))
+	var goal_lbl := Label.new()
+	goal_lbl.text = "Reach the summit peak of each trail. Camps automatically save your checkpoint if you fall. Win levels to earn +2 Rudraksha beads and unlock Asian flags, 360 deg backpacks, boots, and gloves."
+	goal_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_lbl.add_theme_font_size_override("font_size", 12)
+	goal_lbl.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
+	help_inner.add_child(goal_lbl)
 
 	var help_back := Button.new()
 	help_back.text = "Back to Menu"
-	help_back.custom_minimum_size = Vector2(0, 40)
-	_style_button(help_back, true)
+	help_back.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(help_back, "primary")
 	help_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
 	help_vbox.add_child(help_back)
 
-	# --- ABOUT US PANEL ---
-	about_panel = _make_centered_panel(450)
+	# --- ABOUT / CREDITS PANEL ---
+	about_panel = _make_centered_panel(470)
 	var about_vbox := VBoxContainer.new()
 	about_vbox.add_theme_constant_override("separation", 10)
 	about_panel.add_child(about_vbox)
 
+	var about_logo := TextureRect.new()
+	about_logo.texture = _icon_mountain
+	about_logo.custom_minimum_size = Vector2(52, 52)
+	about_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	about_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	about_vbox.add_child(about_logo)
+
 	var about_title := Label.new()
-	about_title.text = "ABOUT US"
+	about_title.text = "CREDITS & ABOUT"
 	about_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	about_title.add_theme_font_size_override("font_size", 26)
-	about_title.modulate = accent_color
+	about_title.add_theme_font_size_override("font_size", 24)
+	about_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	about_vbox.add_child(about_title)
+
+	_about_scroll = ScrollContainer.new()
+	_about_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_about_scroll.custom_minimum_size = Vector2(0, 290)
+	about_vbox.add_child(_about_scroll)
+
+	var about_inner := VBoxContainer.new()
+	about_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about_inner.add_theme_constant_override("separation", 10)
+	_about_scroll.add_child(about_inner)
+
+	var about_creator := Label.new()
+	about_creator.text = "Created by Aashish (jay-sambhu)"
+	about_creator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	about_creator.add_theme_font_size_override("font_size", 15)
+	about_creator.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	about_inner.add_child(about_creator)
 
 	var about_body := Label.new()
 	about_body.text = (
-		"MOUNTAIN CLIMBER\n" +
-		"Created by: Aashish (jay-sambhu)\n\n" +
-		"Born in the heart of Nepal's Himalayas, Mountain Climber takes you across 8 iconic real-world trekking chapters and 40 handcrafted stages — from Pokhara & Dharan to Lukla, Langtang, Jomsom, Manang, Dolpo, and Ilam.\n\n" +
-		"Features: 48 Asian Country Flags, 360° Expedition Backpacks, Rudraksha Rarity Store (Common, Rare, Mythic & Legendary gear), Nepali Temples & Jholunge Pool bridges, 3D Khola rivers, seasonal Nepal Ritu weather, and Ultra Graphics.\n\n" +
-		"Built with Godot 4 (GL Compatibility) & 100% original procedural DSP audio — crafted for smooth play on laptops, mobile phones, and the web."
+		"Born in the heart of Nepal's Himalayas, Mountain Climber takes you across 8 iconic trekking chapters and 40 handcrafted stages — from Pokhara and Dharan to Lukla, Langtang, Jomsom, Manang, Dolpo, and Ilam.\n\n" +
+		"Features include 48 Asian country flags, 360 deg expedition backpacks, the Rudraksha rarity store (Common, Rare, Mythic, Legendary), Nepali temples, Jholunge Pool bridges, 3D Khola rivers, seasonal Nepal Ritu weather, fellow AI climbers, and scalable graphics up to Ultra.\n\n" +
+		"Built with Godot 4 (GL Compatibility) and 100% original procedural DSP audio for smooth play on desktop, mobile, and the web."
 	)
 	about_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	about_body.modulate = Color(0.88, 0.93, 0.99)
-	about_vbox.add_child(about_body)
+	about_body.add_theme_font_size_override("font_size", 13)
+	about_body.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
+	about_inner.add_child(about_body)
 
 	var about_back := Button.new()
 	about_back.text = "Back to Menu"
-	about_back.custom_minimum_size = Vector2(0, 40)
-	_style_button(about_back, true)
+	about_back.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(about_back, "primary")
 	about_back.pressed.connect(func(): ui_clicked.emit(); show_menu())
 	about_vbox.add_child(about_back)
 
-	# --- GLOBAL RANKING SIDEBAR (visible beside Start Menu on landscape screens) ---
+	# --- GLOBAL RANKING SIDEBAR (visible beside Main Menu on wide screens) ---
 	ranking_panel = PanelContainer.new()
 	ranking_panel.custom_minimum_size = Vector2(246, 0)
 	ranking_panel.anchor_left = 1.0
@@ -1247,9 +1565,9 @@ func _build_ui() -> void:
 	ranking_panel.anchor_bottom = 0.5
 	ranking_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ranking_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	ranking_panel.offset_left = -266
+	ranking_panel.offset_left = -264
 	ranking_panel.offset_right = -18
-	ranking_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.15, 0.86)))
+	ranking_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.PANEL_BG, UIThemeScript.BORDER_SUBTLE, 14, 16, 16, 12))
 	add_child(ranking_panel)
 
 	var r_vbox := VBoxContainer.new()
@@ -1259,20 +1577,48 @@ func _build_ui() -> void:
 	var r_title := Label.new()
 	r_title.text = "GLOBAL RANKING"
 	r_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_title.add_theme_font_size_override("font_size", 16)
-	r_title.modulate = YELLOW_ACCENT
+	r_title.add_theme_font_size_override("font_size", 15)
+	r_title.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
 	r_vbox.add_child(r_title)
 
 	var r_sub := Label.new()
 	r_sub.text = "Levels x100 + Rudraksha x10 + Speed"
 	r_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	r_sub.add_theme_font_size_override("font_size", 10)
-	r_sub.modulate = Color(0.68, 0.78, 0.90)
+	r_sub.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	r_vbox.add_child(r_sub)
 
 	ranking_list_vbox = VBoxContainer.new()
-	ranking_list_vbox.add_theme_constant_override("separation", 4)
+	ranking_list_vbox.add_theme_constant_override("separation", 5)
 	r_vbox.add_child(ranking_list_vbox)
+
+	_refresh_flag_ui()
+	_refresh_bag_ui()
+	_refresh_level_ui()
+	_refresh_rudraksha_ui()
+
+
+func _make_stat_box(parent: Control, label_txt: String, value_txt: String, value_col: Color) -> Label:
+	var box := PanelContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_CARD_SUBTLE, UIThemeScript.BORDER_SUBTLE, 10, 10, 8, 2))
+	parent.add_child(box)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	box.add_child(vb)
+	var l := Label.new()
+	l.text = label_txt
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
+	vb.add_child(l)
+	var v := Label.new()
+	v.text = value_txt
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_theme_font_size_override("font_size", 16)
+	v.add_theme_color_override("font_color", value_col)
+	vb.add_child(v)
+	return v
 
 
 func _build_3d_bag_preview(vp: SubViewport) -> void:
@@ -1323,10 +1669,10 @@ func _switch_store_tab(tab_name: String) -> void:
 	bags_container.visible = (tab_name == "bags")
 	boots_container.visible = (tab_name == "boots")
 	gloves_container.visible = (tab_name == "gloves")
-	_style_button(tab_flags_btn, tab_name == "flags")
-	_style_button(tab_bags_btn, tab_name == "bags")
-	_style_button(tab_boots_btn, tab_name == "boots")
-	_style_button(tab_gloves_btn, tab_name == "gloves")
+	UIThemeScript.style_button(tab_flags_btn, "primary" if tab_name == "flags" else "secondary")
+	UIThemeScript.style_button(tab_bags_btn, "primary" if tab_name == "bags" else "secondary")
+	UIThemeScript.style_button(tab_boots_btn, "primary" if tab_name == "boots" else "secondary")
+	UIThemeScript.style_button(tab_gloves_btn, "primary" if tab_name == "gloves" else "secondary")
 	_refresh_rudraksha_ui()
 	if tab_name == "bags":
 		bag_auto_spin = true
@@ -1341,25 +1687,35 @@ func _refresh_level_ui() -> void:
 	var chapters_lib = load("res://scripts/chapters_data.gd")
 	var ch_info: Dictionary = chapters_lib.get_chapter_info(selected_chapter)
 	if chapter_subtitle_label:
-		chapter_subtitle_label.text = "Chapter %d: %s  —  %s" % [selected_chapter, ch_info["city"], ch_info["region"]]
+		chapter_subtitle_label.text = "Chapter %d: %s  -  %s" % [selected_chapter, ch_info["city"], ch_info["region"]]
 	for ch_num in chapter_buttons.keys():
 		var cbtn: Button = chapter_buttons[ch_num]
-		_style_button(cbtn, ch_num == selected_chapter)
+		var cleared_in_ch: int = 0
+		for s in range(1, 6):
+			if chapters_lib.get_global_level(ch_num, s) < unlocked_level:
+				cleared_in_ch += 1
+		var c_info: Dictionary = chapters_lib.get_chapter_info(ch_num)
+		cbtn.text = "%s (%d/5)" % [c_info["city"], cleared_in_ch]
+		UIThemeScript.style_button(cbtn, "primary" if ch_num == selected_chapter else "secondary")
 	for slot in range(1, 6):
 		var btn: Button = level_buttons[slot]
 		var g_num: int = chapters_lib.get_global_level(selected_chapter, slot)
 		var cfg: Dictionary = chapters_lib.get_level_config(g_num)
 		var unlocked: bool = g_num <= unlocked_level
-		var label_text: String = "L%d: %s to %s  [%s]" % [slot, cfg["start_name"], cfg["end_name"], cfg["difficulty"]]
+		var diff_str: String = str(cfg["difficulty"])
+		var diff_col: Color = UIThemeScript.get_difficulty_color(diff_str)
+		var label_text: String = "L%d  %s to %s\n[%s]" % [slot, cfg["start_name"], cfg["end_name"], diff_str]
 		if unlocked:
 			btn.text = label_text
 			btn.icon = _icon_play if g_num == selected_level else null
 			btn.disabled = false
-			_style_button(btn, g_num == selected_level)
+			UIThemeScript.style_button(btn, "primary" if g_num == selected_level else "secondary")
+			if g_num != selected_level:
+				btn.add_theme_color_override("font_color", diff_col)
 		else:
-			btn.text = "[LOCKED] %s" % label_text
+			btn.text = "[LOCKED] L%d  %s to %s\n[%s]" % [slot, cfg["start_name"], cfg["end_name"], diff_str]
 			btn.icon = null
-			_style_button(btn, false)
+			UIThemeScript.style_button(btn, "secondary")
 			btn.disabled = true
 
 
@@ -1376,18 +1732,23 @@ func _on_chapter_level_picked(slot: int) -> void:
 
 func _refresh_rudraksha_ui() -> void:
 	if store_rudraksha_label:
-		store_rudraksha_label.text = "Rudraksha: %d  (+2 per level win)" % rudraksha
+		store_rudraksha_label.text = "Rudraksha: %d  (+2 per win)" % rudraksha
 	if menu_rudraksha_label:
 		menu_rudraksha_label.text = "Rudraksha: %d" % rudraksha
+	if hud_rudraksha_label:
+		hud_rudraksha_label.text = str(rudraksha)
 
 
 func _refresh_flag_ui() -> void:
 	var flag_lib = load("res://scripts/flag_library.gd")
 	var gear = load("res://scripts/gear_catalog.gd")
 	var fname: String = str(flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"))
+	var tex: Texture2D = flag_lib.get_flag_texture(selected_flag_id)
 	if menu_flag_preview:
-		menu_flag_preview.texture = flag_lib.get_flag_texture(selected_flag_id)
+		menu_flag_preview.texture = tex
 		menu_flag_preview.tooltip_text = "Flag: %s" % fname
+	if hud_flag_preview:
+		hud_flag_preview.texture = tex
 	if menu_flag_label:
 		menu_flag_label.text = "Flag: %s" % fname
 	for fid in store_buttons.keys():
@@ -1397,14 +1758,14 @@ func _refresh_flag_ui() -> void:
 			btn.text = label_name
 			if fid == selected_flag_id:
 				btn.icon = _icon_check
-				_style_button(btn, true)
+				UIThemeScript.style_button(btn, "primary")
 			else:
 				btn.icon = null
-				_style_button(btn, false)
+				UIThemeScript.style_button(btn, "secondary")
 		else:
 			btn.icon = gear.get_rudraksha_icon()
 			btn.text = "%s (%d)" % [label_name, gear.FLAG_PRICE]
-			_style_button(btn, false)
+			UIThemeScript.style_button(btn, "secondary")
 
 
 func _refresh_bag_ui() -> void:
@@ -1426,14 +1787,14 @@ func _refresh_bag_ui() -> void:
 			btn.text = label_name
 			if bid == selected_bag_id:
 				btn.icon = _icon_check
-				_style_button(btn, true)
+				UIThemeScript.style_button(btn, "primary")
 			else:
 				btn.icon = null
-				_style_button(btn, false)
+				UIThemeScript.style_button(btn, "secondary")
 		else:
 			btn.icon = gear.get_rudraksha_icon()
 			btn.text = "%s (%d)" % [label_name, gear.BAG_PRICE]
-			_style_button(btn, false)
+			UIThemeScript.style_button(btn, "secondary")
 
 
 func _refresh_boot_ui() -> void:
@@ -1448,15 +1809,15 @@ func _refresh_boot_ui() -> void:
 			btn.text = "%s  [%s]" % [str(info["name"]), r_label]
 			if boot_id == selected_boot_id:
 				btn.icon = _icon_check
-				_style_button(btn, true)
+				UIThemeScript.style_button(btn, "primary")
 			else:
 				btn.icon = null
-				_style_button(btn, false)
+				UIThemeScript.style_button(btn, "secondary")
 				btn.add_theme_color_override("font_color", r_col)
 		else:
 			btn.icon = gear.get_rudraksha_icon()
 			btn.text = "%s [%s] (%d)" % [info["name"], r_label, int(info["price"])]
-			_style_button(btn, false)
+			UIThemeScript.style_button(btn, "secondary")
 			btn.add_theme_color_override("font_color", r_col)
 
 
@@ -1472,15 +1833,15 @@ func _refresh_glove_ui() -> void:
 			btn.text = "%s  [%s]" % [str(info["name"]), r_label]
 			if glove_id == selected_glove_id:
 				btn.icon = _icon_check
-				_style_button(btn, true)
+				UIThemeScript.style_button(btn, "primary")
 			else:
 				btn.icon = null
-				_style_button(btn, false)
+				UIThemeScript.style_button(btn, "secondary")
 				btn.add_theme_color_override("font_color", r_col)
 		else:
 			btn.icon = gear.get_rudraksha_icon()
 			btn.text = "%s [%s] (%d)" % [info["name"], r_label, int(info["price"])]
-			_style_button(btn, false)
+			UIThemeScript.style_button(btn, "secondary")
 			btn.add_theme_color_override("font_color", r_col)
 
 
@@ -1494,13 +1855,13 @@ func _try_buy(owned_list: Array, item_id: String, price: int, label_name: String
 	if owned_list.has(item_id):
 		return true
 	if rudraksha < price:
-		show_toast("Need %d Rudraksha! Win a level for +2." % price, Color(1.0, 0.55, 0.3), 2.0)
+		show_toast("Need %d Rudraksha! Win a level for +2." % price, UIThemeScript.DANGER, 2.0)
 		return false
 	rudraksha -= price
 	owned_list.append(item_id)
 	_save_profile()
 	_refresh_rudraksha_ui()
-	show_toast("Unlocked %s!" % label_name, YELLOW_ACCENT, 1.8)
+	show_toast("Unlocked %s!" % label_name, UIThemeScript.PRIMARY, 1.8)
 	return true
 
 
@@ -1574,6 +1935,8 @@ func _format_time(seconds: float) -> String:
 
 
 func _hide_all() -> void:
+	dim_backdrop.visible = false
+	_ambient_layer.visible = false
 	login_panel.visible = false
 	menu_panel.visible = false
 	level_panel.visible = false
@@ -1593,45 +1956,18 @@ func _hide_all() -> void:
 		settings_gear_btn.visible = false
 
 
-func show_settings() -> void:
-	if hud_root.visible:
-		_previous_screen = "hud"
-	elif pause_panel.visible:
-		_previous_screen = "pause"
-	else:
-		_previous_screen = "menu"
-	_hide_all()
-	settings_name_input.text = player_name
-	settings_sens_slider.value = mouse_sens
-	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
-	var flag_lib = load("res://scripts/flag_library.gd")
-	settings_stats_label.text = "Unlocked: %d/40  •  Flag: %s  •  Bag: %s" % [
-		unlocked_level,
-		flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"),
-		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
-	]
-	settings_panel.visible = true
-	call_deferred("_focus_first", settings_panel)
-
-
-func _close_overlay() -> void:
-	if _previous_screen == "hud":
-		show_hud(selected_level)
-	elif _previous_screen == "pause":
-		show_pause()
-	else:
-		show_menu()
-
-
-func _on_save_settings_profile() -> void:
-	var typed: String = settings_name_input.text.strip_edges()
-	if typed.is_empty():
-		typed = "Climber"
-	player_name = typed
+func _on_music_slider_changed(val: float) -> void:
+	music_volume = val
+	settings_music_label.text = "Ambience (Wind) Volume: %d%%" % int(round(music_volume * 100.0))
 	_save_profile()
-	login_changed.emit(player_name)
-	show_toast("Profile saved: %s" % player_name, YELLOW_ACCENT, 1.8)
-	_close_overlay()
+	music_volume_changed.emit(music_volume)
+
+
+func _on_sfx_slider_changed(val: float) -> void:
+	sfx_volume = val
+	settings_sfx_label.text = "SFX Volume: %d%%" % int(round(sfx_volume * 100.0))
+	_save_profile()
+	sfx_volume_changed.emit(sfx_volume)
 
 
 func _on_sens_slider_changed(val: float) -> void:
@@ -1641,125 +1977,42 @@ func _on_sens_slider_changed(val: float) -> void:
 	sensitivity_changed.emit(mouse_sens)
 
 
-func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
-	var ab: Vector2 = b - a
-	var denom: float = ab.length_squared()
-	if denom <= 0.0001:
-		return p.distance_to(a)
-	var t: float = clamp((p - a).dot(ab) / denom, 0.0, 1.0)
-	return p.distance_to(a + ab * t)
+func _on_toggle_fullscreen() -> void:
+	var mode: int = DisplayServer.window_get_mode()
+	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		settings_fullscreen_btn.text = "Fullscreen"
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		settings_fullscreen_btn.text = "Windowed"
 
 
-func _create_gear_icon() -> ImageTexture:
-	# Smooth anti-aliased procedural 48x48 gear icon (zero font/emoji dependency on web!)
-	var size: int = 48
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var c := Vector2(float(size - 1) * 0.5, float(size - 1) * 0.5)
-	var fg := Color(0.92, 0.95, 0.99)
-	for y in range(size):
-		for x in range(size):
-			var p := Vector2(float(x), float(y)) - c
-			var r: float = p.length()
-			var ang: float = atan2(p.y, p.x)
-			# Smooth rounded gear tooth profile
-			var tooth: float = clamp((cos(ang * 8.0) - 0.15) * 2.2, 0.0, 1.0)
-			var outer_r: float = 15.6 + tooth * 4.8
-			var inner_r: float = 7.4
-			var outer_a: float = clamp(outer_r - r + 0.5, 0.0, 1.0)
-			var inner_a: float = clamp(r - inner_r + 0.5, 0.0, 1.0)
-			var alpha: float = outer_a * inner_a
-			if alpha > 0.004:
-				img.set_pixel(x, y, Color(fg.r, fg.g, fg.b, alpha))
-	return ImageTexture.create_from_image(img)
+func _on_toggle_reduced_motion() -> void:
+	reduced_motion = not reduced_motion
+	settings_motion_btn.text = "Motion: Reduced" if reduced_motion else "Motion: Full"
+	_save_profile()
 
 
-func _create_check_icon() -> ImageTexture:
-	# Smooth anti-aliased 32x32 checkmark icon (dark tint for crisp contrast on primary accent buttons)
-	var size: int = 32
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var fg := DARK_TEXT
-	var a := Vector2(6.5, 16.5)
-	var b := Vector2(12.8, 23.0)
-	var c := Vector2(25.5, 9.2)
-	var half_w: float = 2.3
-	for y in range(size):
-		for x in range(size):
-			var p := Vector2(float(x), float(y))
-			var d: float = min(_dist_to_segment(p, a, b), _dist_to_segment(p, b, c))
-			var alpha: float = clamp(half_w - d + 0.6, 0.0, 1.0)
-			if alpha > 0.004:
-				img.set_pixel(x, y, Color(fg.r, fg.g, fg.b, alpha))
-	return ImageTexture.create_from_image(img)
-
-
-func _create_play_icon() -> ImageTexture:
-	# Smooth anti-aliased 32x32 right-facing play triangle (dark tint for crisp contrast on primary accent buttons)
-	var size: int = 32
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var fg := DARK_TEXT
-	var p0 := Vector2(9.0, 6.5)
-	var p1 := Vector2(24.5, 15.5)
-	var p2 := Vector2(9.0, 24.5)
-	for y in range(size):
-		for x in range(size):
-			var p := Vector2(float(x), float(y))
-			var d0: float = _dist_to_segment(p, p0, p1)
-			var d1: float = _dist_to_segment(p, p1, p2)
-			var d2: float = _dist_to_segment(p, p2, p0)
-			var edge_d: float = min(d0, min(d1, d2))
-			# Half-space inside test for clockwise/CCW triangle
-			var s0: float = (p1.x - p0.x) * (p.y - p0.y) - (p1.y - p0.y) * (p.x - p0.x)
-			var s1: float = (p2.x - p1.x) * (p.y - p1.y) - (p2.y - p1.y) * (p.x - p1.x)
-			var s2: float = (p0.x - p2.x) * (p.y - p2.y) - (p0.y - p2.y) * (p.x - p2.x)
-			var inside: bool = (s0 >= 0.0 and s1 >= 0.0 and s2 >= 0.0)
-			var signed_d: float = edge_d if inside else -edge_d
-			var alpha: float = clamp(signed_d + 0.65, 0.0, 1.0)
-			if alpha > 0.004:
-				img.set_pixel(x, y, Color(fg.r, fg.g, fg.b, alpha))
-	return ImageTexture.create_from_image(img)
-
-
-func _create_arrow_icon(dir_name: String) -> ImageTexture:
-	var size: int = 28
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var fg := YELLOW_ACCENT
-	for y in range(size):
-		for x in range(size):
-			var fx: float = float(x)
-			var fy: float = float(y)
-			var hit: bool = false
-			if dir_name == "up":
-				hit = (fy >= 6 and fy <= 22) and abs(fx - 13.5) <= (fy - 5.0) * 0.65
-			elif dir_name == "down":
-				hit = (fy >= 6 and fy <= 22) and abs(fx - 13.5) <= (23.0 - fy) * 0.65
-			elif dir_name == "left":
-				hit = (fx >= 6 and fx <= 22) and abs(fy - 13.5) <= (fx - 5.0) * 0.65
-			else:
-				hit = (fx >= 6 and fx <= 22) and abs(fy - 13.5) <= (23.0 - fx) * 0.65
-			if hit:
-				img.set_pixel(x, y, fg)
-	return ImageTexture.create_from_image(img)
-
-
-func _create_circle_tex(diameter: int, fill_c: Color, ring_c: Color, ring_w: float) -> ImageTexture:
-	var img := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var center: float = float(diameter - 1) * 0.5
-	var outer_r: float = center - 1.0
-	for y in range(diameter):
-		for x in range(diameter):
-			var d: float = Vector2(float(x) - center, float(y) - center).length()
-			if d <= outer_r:
-				var c: Color = ring_c if (ring_w > 0.0 and d >= outer_r - ring_w) else fill_c
-				# Soft anti-aliased outer edge
-				var alpha_mult: float = clamp((outer_r - d) * 1.2 + 0.5, 0.0, 1.0)
-				c.a *= alpha_mult
-				img.set_pixel(x, y, c)
-	return ImageTexture.create_from_image(img)
+func _on_reset_settings() -> void:
+	mouse_sens = 0.003
+	music_volume = 0.75
+	sfx_volume = 1.0
+	quality_mode = "auto"
+	auto_jump_enabled = false
+	reduced_motion = false
+	settings_sens_slider.value = mouse_sens
+	settings_music_slider.value = music_volume
+	settings_sfx_slider.value = sfx_volume
+	settings_quality_btn.text = "Quality: Auto"
+	settings_auto_jump_btn.text = "Auto Jump: OFF"
+	settings_motion_btn.text = "Motion: Full"
+	sensitivity_changed.emit(mouse_sens)
+	music_volume_changed.emit(music_volume)
+	sfx_volume_changed.emit(sfx_volume)
+	quality_mode_changed.emit(quality_mode)
+	auto_jump_changed.emit(auto_jump_enabled)
+	_save_profile()
+	show_toast("Settings reset to defaults", UIThemeScript.SECONDARY, 1.8)
 
 
 func _build_touch_controls() -> void:
@@ -1769,7 +2022,6 @@ func _build_touch_controls() -> void:
 	touch_controls_root.visible = touch_enabled
 	hud_root.add_child(touch_controls_root)
 
-	# Bottom-left sleek 360° Virtual Analog Joystick (multi-touch + mouse drag!)
 	joystick_area = Control.new()
 	joystick_area.anchor_left = 0.0
 	joystick_area.anchor_right = 0.0
@@ -1784,7 +2036,7 @@ func _build_touch_controls() -> void:
 	touch_controls_root.add_child(joystick_area)
 
 	var base := TextureRect.new()
-	base.texture = _create_circle_tex(148, Color(0.06, 0.09, 0.15, 0.52), Color(1.0, 0.88, 0.22, 0.72), 4.0)
+	base.texture = UIThemeScript.create_circle_tex(148, Color(0.063, 0.094, 0.125, 0.54), Color(UIThemeScript.PRIMARY.r, UIThemeScript.PRIMARY.g, UIThemeScript.PRIMARY.b, 0.72), 4.0)
 	base.custom_minimum_size = Vector2(148, 148)
 	base.size = Vector2(148, 148)
 	base.position = Vector2(3, 3)
@@ -1792,14 +2044,13 @@ func _build_touch_controls() -> void:
 	joystick_area.add_child(base)
 
 	joystick_knob = TextureRect.new()
-	joystick_knob.texture = _create_circle_tex(62, Color(1.0, 0.88, 0.22, 0.85), Color(1.0, 1.0, 1.0, 0.90), 3.0)
+	joystick_knob.texture = UIThemeScript.create_circle_tex(62, Color(UIThemeScript.PRIMARY.r, UIThemeScript.PRIMARY.g, UIThemeScript.PRIMARY.b, 0.88), Color(1.0, 1.0, 1.0, 0.92), 3.0)
 	joystick_knob.custom_minimum_size = Vector2(62, 62)
 	joystick_knob.size = Vector2(62, 62)
 	joystick_knob.position = Vector2(46, 46)
 	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joystick_area.add_child(joystick_knob)
 
-	# Bottom-right action buttons: JUMP & RUN (sprint)
 	var run_btn := Button.new()
 	run_btn.text = "RUN"
 	run_btn.focus_mode = Control.FOCUS_NONE
@@ -1807,12 +2058,12 @@ func _build_touch_controls() -> void:
 	run_btn.anchor_right = 1.0
 	run_btn.anchor_top = 1.0
 	run_btn.anchor_bottom = 1.0
-	run_btn.offset_left = -168
+	run_btn.offset_left = -172
 	run_btn.offset_right = -98
 	run_btn.offset_top = -86
 	run_btn.offset_bottom = -24
-	run_btn.modulate = Color(1, 1, 1, 0.82)
-	_style_button(run_btn, false)
+	run_btn.modulate = Color(1, 1, 1, 0.88)
+	UIThemeScript.style_button(run_btn, "secondary")
 	run_btn.button_down.connect(func(): touch_sprint_changed.emit(true))
 	run_btn.button_up.connect(func(): touch_sprint_changed.emit(false))
 	touch_controls_root.add_child(run_btn)
@@ -1824,12 +2075,12 @@ func _build_touch_controls() -> void:
 	jump_btn.anchor_right = 1.0
 	jump_btn.anchor_top = 1.0
 	jump_btn.anchor_bottom = 1.0
-	jump_btn.offset_left = -90
+	jump_btn.offset_left = -92
 	jump_btn.offset_right = -18
 	jump_btn.offset_top = -120
 	jump_btn.offset_bottom = -24
-	jump_btn.modulate = Color(1, 1, 1, 0.90)
-	_style_button(jump_btn, true)
+	jump_btn.modulate = Color(1, 1, 1, 0.94)
+	UIThemeScript.style_button(jump_btn, "primary")
 	jump_btn.pressed.connect(func(): touch_jump_pressed.emit())
 	touch_controls_root.add_child(jump_btn)
 
@@ -1841,7 +2092,6 @@ func _update_joystick_pos(local_pos: Vector2) -> void:
 		delta = delta.normalized() * joystick_radius
 	joystick_knob.position = center + delta - Vector2(31, 31)
 	var norm: Vector2 = delta / joystick_radius
-	# Deadzone so resting near center stays still
 	if norm.length() < 0.12:
 		touch_move_changed.emit(Vector2.ZERO)
 	else:
@@ -1941,31 +2191,92 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func show_settings() -> void:
+	if hud_root.visible:
+		_previous_screen = "hud"
+	elif pause_panel.visible:
+		_previous_screen = "pause"
+	else:
+		_previous_screen = "menu"
+	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.65)
+	settings_name_input.text = player_name
+	settings_sens_slider.value = mouse_sens
+	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
+	settings_music_slider.value = music_volume
+	settings_music_label.text = "Ambience (Wind) Volume: %d%%" % int(round(music_volume * 100.0))
+	settings_sfx_slider.value = sfx_volume
+	settings_sfx_label.text = "SFX Volume: %d%%" % int(round(sfx_volume * 100.0))
+	var flag_lib = load("res://scripts/flag_library.gd")
+	settings_stats_label.text = "Progress: %d/40  |  Flag: %s  |  Bag: %s" % [
+		unlocked_level,
+		flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"),
+		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
+	]
+	settings_panel.visible = true
+	UIThemeScript.animate_panel_in(settings_panel, self, reduced_motion)
+	call_deferred("_focus_first", settings_panel)
+
+
+func _close_overlay() -> void:
+	if _previous_screen == "hud":
+		show_hud(selected_level)
+	elif _previous_screen == "pause":
+		show_pause()
+	else:
+		show_menu()
+
+
+func _on_save_settings_profile() -> void:
+	var typed: String = settings_name_input.text.strip_edges()
+	if typed.is_empty():
+		typed = "Climber"
+	player_name = typed
+	_save_profile()
+	login_changed.emit(player_name)
+	show_toast("Profile saved: %s" % player_name, UIThemeScript.PRIMARY, 1.8)
+	_close_overlay()
+
+
 func show_help() -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	help_panel.visible = true
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
+	UIThemeScript.animate_panel_in(help_panel, self, reduced_motion)
 	call_deferred("_focus_first", help_panel)
 
 
 func show_about() -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	about_panel.visible = true
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
+	UIThemeScript.animate_panel_in(about_panel, self, reduced_motion)
 	call_deferred("_focus_first", about_panel)
 
 
 func show_login() -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.45)
+	_ambient_layer.visible = true
 	name_input.text = player_name if player_name != "Guest" else ""
 	login_panel.visible = true
+	UIThemeScript.animate_panel_in(login_panel, self, reduced_motion)
 	call_deferred("_focus_first", login_panel)
 
 
 func show_menu() -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.42)
+	_ambient_layer.visible = true
 	_refresh_rudraksha_ui()
 	_refresh_flag_ui()
 	_refresh_bag_ui()
@@ -1976,19 +2287,21 @@ func show_menu() -> void:
 		else:
 			var chapters_lib = load("res://scripts/chapters_data.gd")
 			var cfg: Dictionary = chapters_lib.get_level_config(selected_level)
-			menu_play_btn.text = "PLAY %s  L%d" % [str(cfg["chapter_city"]).to_upper(), int(cfg["level_in_chapter"])]
-	welcome_label.text = "Climber: %s" % player_name
+			var verb: String = "CONTINUE" if unlocked_level > 1 else "PLAY"
+			menu_play_btn.text = "%s %s  L%d" % [verb, str(cfg["chapter_city"]).to_upper(), int(cfg["level_in_chapter"])]
+	welcome_label.text = player_name
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
 	else:
-		best_label.text = "Best Time: --:--"
+		best_label.text = "Unlocked: %d/40" % unlocked_level
 	menu_panel.visible = true
 	_refresh_ranking_ui()
 	if ranking_panel:
 		var vp_w: float = get_viewport().get_visible_rect().size.x
-		ranking_panel.visible = vp_w >= 860.0
+		ranking_panel.visible = vp_w >= 960.0
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
+	UIThemeScript.animate_panel_in(menu_panel, self, reduced_motion)
 	if menu_play_btn:
 		menu_play_btn.call_deferred("grab_focus")
 
@@ -2012,8 +2325,7 @@ func _refresh_ranking_ui() -> void:
 	if not has_player_in_top:
 		for e in rows:
 			if bool(e["is_player"]):
-				var sep := HSeparator.new()
-				ranking_list_vbox.add_child(sep)
+				ranking_list_vbox.add_child(HSeparator.new())
 				ranking_list_vbox.add_child(_make_rank_row(e, flag_lib))
 				break
 
@@ -2026,7 +2338,7 @@ func _make_rank_row(entry: Dictionary, flag_lib) -> Control:
 	r_lbl.text = "#%d" % int(entry["rank"])
 	r_lbl.custom_minimum_size = Vector2(26, 0)
 	r_lbl.add_theme_font_size_override("font_size", 12)
-	r_lbl.modulate = YELLOW_ACCENT if is_p else Color(0.76, 0.84, 0.94)
+	r_lbl.add_theme_color_override("font_color", UIThemeScript.PRIMARY if is_p else UIThemeScript.TEXT_SECONDARY)
 	row.add_child(r_lbl)
 	var f_tex := TextureRect.new()
 	f_tex.texture = flag_lib.get_flag_texture(str(entry["flag_id"]))
@@ -2039,31 +2351,37 @@ func _make_rank_row(entry: Dictionary, flag_lib) -> Control:
 	n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n_lbl.clip_text = true
 	n_lbl.add_theme_font_size_override("font_size", 12)
-	n_lbl.modulate = YELLOW_ACCENT if is_p else Color(0.92, 0.95, 0.99)
+	n_lbl.add_theme_color_override("font_color", UIThemeScript.PRIMARY if is_p else UIThemeScript.TEXT_MAIN)
 	row.add_child(n_lbl)
 	var s_lbl := Label.new()
 	s_lbl.text = str(int(entry["score"]))
 	s_lbl.add_theme_font_size_override("font_size", 12)
-	s_lbl.modulate = YELLOW_ACCENT if is_p else Color(0.72, 0.88, 1.0)
+	s_lbl.add_theme_color_override("font_color", UIThemeScript.PRIMARY if is_p else UIThemeScript.SECONDARY)
 	row.add_child(s_lbl)
 	return row
 
 
 func show_levels() -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	_refresh_level_ui()
 	level_panel.visible = true
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
+	UIThemeScript.animate_panel_in(level_panel, self, reduced_motion)
 	call_deferred("_focus_first", level_panel)
 
 
 func show_store(tab_name: String = "flags") -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	_refresh_flag_ui()
 	_refresh_bag_ui()
 	_switch_store_tab(tab_name)
 	store_panel.visible = true
+	UIThemeScript.animate_panel_in(store_panel, self, reduced_motion)
 	call_deferred("_focus_first", store_panel)
 
 
@@ -2071,11 +2389,12 @@ func show_hud(level_num: int) -> void:
 	_hide_all()
 	hud_name_label.text = player_name
 	if level_num == 0:
-		hud_level_label.text = "Tutorial Trail"
+		hud_level_label.text = "Tutorial"
 	else:
 		var chapters_lib = load("res://scripts/chapters_data.gd")
 		var cfg: Dictionary = chapters_lib.get_level_config(level_num)
-		hud_level_label.text = "%s  •  L%d/5" % [cfg["chapter_city"], int(cfg["level_in_chapter"])]
+		hud_level_label.text = "%s L%d/5" % [cfg["chapter_city"], int(cfg["level_in_chapter"])]
+	_refresh_rudraksha_ui()
 	hud_root.visible = true
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
@@ -2083,66 +2402,75 @@ func show_hud(level_num: int) -> void:
 
 func show_pause() -> void:
 	_hide_all()
+	dim_backdrop.visible = true
+	dim_backdrop.color = UIThemeScript.BG_DIM
 	pause_panel.visible = true
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
+	UIThemeScript.animate_panel_in(pause_panel, self, reduced_motion)
 	call_deferred("_focus_first", pause_panel)
 
 
 func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 	_hide_all()
+	finish_stat_time.text = _format_time(run_time)
+	finish_stat_reward.text = "+2"
 	if level_num == 0:
 		finish_title_label.text = "TUTORIAL COMPLETE!"
-		finish_sub_label.text = "You mastered all controls! Ready for Pokhara L1!"
+		finish_sub_label.text = "You mastered all controls! Ready for Pokhara L1."
+		finish_stat_best.text = "Ready"
 		finish_next_btn.text = "Start Pokhara"
 		finish_next_btn.visible = true
-		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 		finish_panel.visible = true
 		if settings_gear_btn:
 			settings_gear_btn.visible = true
+		UIThemeScript.animate_panel_in(finish_panel, self, reduced_motion)
 		call_deferred("_focus_first", finish_panel)
 		return
+
 	unlock_next_level(level_num)
 	var chapters_lib = load("res://scripts/chapters_data.gd")
 	var cfg: Dictionary = chapters_lib.get_level_config(level_num)
 	var ch_num: int = int(cfg["chapter_num"])
 	var lv_in_ch: int = int(cfg["level_in_chapter"])
+	var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
+	if is_new_best and level_num >= 40:
+		best_time = run_time
+		_save_profile()
+	finish_stat_best.text = _format_time(best_time) if best_time > 0.0 else ("%d/40" % (unlocked_level - 1))
 	finish_next_btn.text = "Next Level"
+
 	if level_num >= 40:
-		finish_title_label.text = "CONGRATULATIONS!"
-		finish_sub_label.text = "You conquered all 8 Nepal Chapters!"
+		finish_title_label.text = "GRAND SUMMIT!"
+		finish_sub_label.text = "All 8 Nepal Chapters conquered by %s!" % player_name
 		finish_next_btn.visible = false
-		var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
-		if is_new_best:
-			best_time = run_time
-			_save_profile()
-		var extra: String = "  (NEW BEST!)" if is_new_best else ""
-		finish_stats_label.text = "Climber: %s\nTime: %s%s\nBest: %s" % [player_name, _format_time(run_time), extra, _format_time(best_time)]
 	elif lv_in_ch == 5:
 		var next_ch: Dictionary = chapters_lib.get_chapter_info(ch_num + 1)
 		finish_title_label.text = "CHAPTER %d COMPLETE!" % ch_num
-		finish_sub_label.text = "Reached %s! Next Chapter: %s!" % [end_name, next_ch["city"]]
+		finish_sub_label.text = "Reached %s! Next chapter: %s." % [end_name, next_ch["city"]]
 		finish_next_btn.text = "Chapter %d" % (ch_num + 1)
 		finish_next_btn.visible = true
-		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
 	else:
 		finish_title_label.text = "%s L%d COMPLETE!" % [str(cfg["chapter_city"]).to_upper(), lv_in_ch]
-		finish_sub_label.text = "Reached %s! Next stage unlocked!" % end_name
+		finish_sub_label.text = "Reached %s! Next peak unlocked." % end_name
 		finish_next_btn.visible = true
-		finish_stats_label.text = "Climber: %s\nTime: %s" % [player_name, _format_time(run_time)]
+
 	finish_panel.visible = true
 	if settings_gear_btn:
 		settings_gear_btn.visible = true
+	UIThemeScript.animate_panel_in(finish_panel, self, reduced_motion)
 	call_deferred("_focus_first", finish_panel)
 
 
 func update_hud(camp_name: String, run_time: float) -> void:
-	hud_cp_label.text = "Camp: %s" % camp_name
-	hud_timer_label.text = "Time: %s" % _format_time(run_time)
+	hud_cp_label.text = camp_name
+	hud_timer_label.text = _format_time(run_time)
 
 
-func show_toast(msg: String, color: Color = Color(0.35, 1.0, 0.5), duration: float = 2.2) -> void:
+func show_toast(msg: String, color: Color = UIThemeScript.SUCCESS, duration: float = 2.2) -> void:
+	if toast_label == null or toast_pill == null:
+		return
 	toast_label.text = msg
-	toast_label.modulate = color
-	toast_label.visible = true
+	toast_label.add_theme_color_override("font_color", color)
+	toast_pill.visible = true
 	toast_timer = duration

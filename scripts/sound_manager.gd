@@ -4,6 +4,8 @@ extends Node
 const SAMPLE_RATE: int = 22050
 
 var muted: bool = false
+var music_volume: float = 0.75
+var sfx_volume: float = 1.0
 
 var _sfx_jump: AudioStreamWAV
 var _sfx_step_dirt: AudioStreamWAV
@@ -42,12 +44,39 @@ func _ready() -> void:
 
 	_wind_player = AudioStreamPlayer.new()
 	_wind_player.stream = _amb_wind
-	_wind_player.volume_db = -24.0
+	_wind_player.volume_db = _music_db()
 	add_child(_wind_player)
 
 
+func _music_db() -> float:
+	if music_volume <= 0.001:
+		return -80.0
+	return -24.0 + linear_to_db(music_volume)
+
+
+func _sfx_offset_db() -> float:
+	if sfx_volume <= 0.001:
+		return -80.0
+	return linear_to_db(sfx_volume)
+
+
+func set_music_volume(val: float) -> void:
+	music_volume = clampf(val, 0.0, 1.0)
+	if _wind_player != null:
+		_wind_player.volume_db = _music_db()
+		if music_volume <= 0.001 and _wind_player.playing:
+			_wind_player.stop()
+		elif music_volume > 0.001 and not muted:
+			_ensure_wind_playing()
+
+
+func set_sfx_volume(val: float) -> void:
+	sfx_volume = clampf(val, 0.0, 1.0)
+
+
 func _ensure_wind_playing() -> void:
-	if not muted and _wind_player != null and not _wind_player.playing:
+	if not muted and music_volume > 0.001 and _wind_player != null and not _wind_player.playing:
+		_wind_player.volume_db = _music_db()
 		_wind_player.play()
 
 
@@ -101,12 +130,12 @@ func toggle_mute() -> bool:
 
 
 func _play(stream: AudioStreamWAV, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
-	if muted or stream == null or _player_pool.is_empty():
+	if muted or sfx_volume <= 0.001 or stream == null or _player_pool.is_empty():
 		return
 	var p: AudioStreamPlayer = _player_pool[_pool_index]
 	_pool_index = (_pool_index + 1) % _player_pool.size()
 	p.stream = stream
-	p.volume_db = volume_db
+	p.volume_db = volume_db + _sfx_offset_db()
 	p.pitch_scale = pitch_scale
 	p.play()
 
