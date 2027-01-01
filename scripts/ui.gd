@@ -587,7 +587,7 @@ func _build_ui(season_info: Dictionary) -> void:
 	menu_panel.offset_right = 416
 	menu_panel.grow_horizontal = Control.GROW_DIRECTION_END
 	menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	menu_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.88), UIThemeScript.BORDER_SUBTLE, 18, 22, 20, 18))
+	menu_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.045, 0.068, 0.105, 0.50), Color(0.969, 0.753, 0.188, 0.35), 2, 20, 18, 0))
 	add_child(menu_panel)
 
 	var menu_vbox := VBoxContainer.new()
@@ -631,7 +631,7 @@ func _build_ui(season_info: Dictionary) -> void:
 
 	# Profile summary card
 	var info_card := PanelContainer.new()
-	info_card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_CARD_SUBTLE, UIThemeScript.BORDER_SUBTLE, 12, 14, 10, 6))
+	info_card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.HEADER_BG, UIThemeScript.BORDER_SUBTLE, 2, 12, 9, 0))
 	menu_vbox.add_child(info_card)
 
 	var info_strip := HBoxContainer.new()
@@ -1895,7 +1895,7 @@ func _build_ui(season_info: Dictionary) -> void:
 	ranking_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	ranking_panel.offset_left = -264
 	ranking_panel.offset_right = -18
-	ranking_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.PANEL_BG, UIThemeScript.BORDER_SUBTLE, 14, 16, 16, 12))
+	ranking_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.055, 0.082, 0.125, 0.82), UIThemeScript.BORDER_SUBTLE, 2, 12, 12, 0))
 	add_child(ranking_panel)
 
 	var r_vbox := VBoxContainer.new()

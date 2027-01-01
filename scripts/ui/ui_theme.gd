@@ -12,31 +12,32 @@ extends RefCounted
 #   Secondary text:    #AAB8C3
 #   Borders:           rgba(255,255,255,0.12)
 
-const BG_DARK: Color = Color(0.063, 0.094, 0.125, 1.0)
-const BG_DIM: Color = Color(0.055, 0.082, 0.110, 0.56)
-const BG_PANEL: Color = Color(0.090, 0.137, 0.173, 0.88)        # #17232C
-const PANEL_BG: Color = Color(0.090, 0.137, 0.173, 0.88)
-const BG_SECONDARY: Color = Color(0.145, 0.208, 0.255, 0.90)    # #253541
-const BG_CARD_SUBTLE: Color = Color(0.145, 0.208, 0.255, 0.86)
-const PANEL_BG_HUD: Color = Color(0.090, 0.137, 0.173, 0.72)
-const PANEL_BG_SOLID: Color = Color(0.090, 0.137, 0.173, 0.96)
-const PRIMARY: Color = Color(0.961, 0.710, 0.267, 1.0)          # #F5B544
-const PRIMARY_DARK: Color = Color(0.76, 0.52, 0.14, 1.0)
-const PRIMARY_LIGHT: Color = Color(0.985, 0.790, 0.420, 1.0)
-const SECONDARY: Color = Color(0.957, 0.965, 0.973, 1.0)        # #F4F6F8
-const SECONDARY_ACCENT: Color = Color(0.431, 0.784, 0.647, 1.0) # #6EC8A5
+const BG_DARK: Color = Color(0.045, 0.068, 0.105, 1.0)
+const BG_DIM: Color = Color(0.045, 0.068, 0.105, 0.56)
+const BG_PANEL: Color = Color(0.078, 0.114, 0.168, 0.90)
+const PANEL_BG: Color = Color(0.078, 0.114, 0.168, 0.90)
+const HEADER_BG: Color = Color(0.098, 0.125, 0.235, 0.96)
+const BG_SECONDARY: Color = Color(0.118, 0.165, 0.230, 0.92)
+const BG_CARD_SUBTLE: Color = Color(0.055, 0.082, 0.125, 0.78)
+const PANEL_BG_HUD: Color = Color(0.055, 0.082, 0.125, 0.68)
+const PANEL_BG_SOLID: Color = Color(0.078, 0.114, 0.168, 0.97)
+const PRIMARY: Color = Color(0.969, 0.753, 0.188, 1.0)
+const PRIMARY_DARK: Color = Color(0.72, 0.50, 0.06, 1.0)
+const PRIMARY_LIGHT: Color = Color(1.0, 0.84, 0.36, 1.0)
+const SECONDARY: Color = Color(0.957, 0.965, 0.973, 1.0)
+const SECONDARY_ACCENT: Color = Color(0.431, 0.784, 0.647, 1.0)
 const SUCCESS: Color = Color(0.431, 0.784, 0.647, 1.0)
-const DANGER: Color = Color(0.878, 0.400, 0.369, 1.0)
-const TEXT_MAIN: Color = Color(0.957, 0.965, 0.973, 1.0)        # #F4F6F8
-const TEXT_SECONDARY: Color = Color(0.667, 0.722, 0.765, 1.0)   # #AAB8C3
-const DARK_TEXT: Color = Color(0.090, 0.137, 0.173, 1.0)        # #17232C
-const BORDER_SUBTLE: Color = Color(1.0, 1.0, 1.0, 0.14)
-const BORDER_ACTIVE: Color = Color(0.961, 0.710, 0.267, 0.75)
+const DANGER: Color = Color(0.878, 0.365, 0.335, 1.0)
+const TEXT_MAIN: Color = Color(0.98, 0.99, 1.0, 1.0)
+const TEXT_SECONDARY: Color = Color(0.68, 0.75, 0.83, 1.0)
+const DARK_TEXT: Color = Color(0.055, 0.082, 0.125, 1.0)
+const BORDER_SUBTLE: Color = Color(1.0, 1.0, 1.0, 0.18)
+const BORDER_ACTIVE: Color = Color(0.969, 0.753, 0.188, 0.88)
 const MASTER_PURPLE: Color = Color(0.76, 0.46, 0.98, 1.0)
 
-const RADIUS_CARD: int = 8
-const RADIUS_BTN: int = 6
-const RADIUS_PILL: int = 8
+const RADIUS_CARD: int = 2
+const RADIUS_BTN: int = 2
+const RADIUS_PILL: int = 2
 
 
 static func make_card_style(
