@@ -56,6 +56,14 @@ var _settings_scroll: ScrollContainer
 var _flag_scroll: ScrollContainer
 var _bag_scroll: ScrollContainer
 var _store_outer_scroll: ScrollContainer
+var _flag_grid: GridContainer
+var _bag_grid: GridContainer
+var _boots_grid: GridContainer
+var _gloves_grid: GridContainer
+var _settings_cols: BoxContainer
+var _menu_progress_bar: ProgressBar
+var _menu_progress_label: Label
+var _m_sheet: PanelContainer
 var _help_scroll: ScrollContainer
 var _about_scroll: ScrollContainer
 var _level_scroll: ScrollContainer
@@ -326,6 +334,8 @@ func _load_profile() -> void:
 		auto_jump_enabled = bool(cfg.get_value("player", "auto_jump", false))
 		reduced_motion = bool(cfg.get_value("player", "reduced_motion", false))
 		unlocked_level = clampi(int(cfg.get_value("player", "unlocked_level", 1)), 1, 40)
+		selected_level = clampi(int(cfg.get_value("player", "selected_level", unlocked_level)), 0, 40)
+		touch_enabled = bool(cfg.get_value("player", "touch_enabled", DisplayServer.is_touchscreen_available()))
 
 
 func _save_profile() -> void:
@@ -348,6 +358,8 @@ func _save_profile() -> void:
 	cfg.set_value("player", "auto_jump", auto_jump_enabled)
 	cfg.set_value("player", "reduced_motion", reduced_motion)
 	cfg.set_value("player", "unlocked_level", unlocked_level)
+	cfg.set_value("player", "selected_level", selected_level)
+	cfg.set_value("player", "touch_enabled", touch_enabled)
 	cfg.save(SAVE_PATH)
 
 
@@ -407,7 +419,7 @@ func _is_mobile_layout() -> bool:
 	if vp == null:
 		return false
 	var vp_size: Vector2 = vp.get_visible_rect().size
-	return DisplayServer.is_touchscreen_available() or vp_size.y > vp_size.x or vp_size.x < 780.0
+	return DisplayServer.is_touchscreen_available() or vp_size.y > vp_size.x or vp_size.x < 780.0 or vp_size.y < 520.0
 
 
 func _apply_responsive_layout() -> void:
@@ -427,33 +439,53 @@ func _apply_responsive_layout() -> void:
 		_ch_grid.columns = 2 if is_compact else 4
 	if _lvl_grid and is_instance_valid(_lvl_grid):
 		_lvl_grid.columns = 1 if is_compact else 2
+	if _flag_grid and is_instance_valid(_flag_grid):
+		_flag_grid.columns = 2 if is_compact else 4
+	if _bag_grid and is_instance_valid(_bag_grid):
+		_bag_grid.columns = 1 if vp_size.x < 380.0 else 2
+	if _boots_grid and is_instance_valid(_boots_grid):
+		_boots_grid.columns = 1 if is_compact else 2
+	if _gloves_grid and is_instance_valid(_gloves_grid):
+		_gloves_grid.columns = 1 if is_compact else 2
+	if _settings_cols and is_instance_valid(_settings_cols):
+		_settings_cols.vertical = is_mobile
+	if _m_sheet and is_instance_valid(_m_sheet):
+		var sheet_w: float = minf(520.0, vp_size.x - 28.0)
+		_m_sheet.anchor_left = 0.5
+		_m_sheet.anchor_right = 0.5
+		_m_sheet.offset_left = -sheet_w * 0.5
+		_m_sheet.offset_right = sheet_w * 0.5
+	if tab_bags_btn and is_instance_valid(tab_bags_btn):
+		tab_bags_btn.text = "Bags" if is_compact else "Bags 360"
 	if finish_panel and is_instance_valid(finish_panel):
 		finish_panel.custom_minimum_size.x = minf(480.0, max_w)
 	if _flag_scroll and is_instance_valid(_flag_scroll):
 		_flag_scroll.custom_minimum_size.x = minf(560.0, maxf(220.0, vp_size.x - 76.0))
-		_flag_scroll.custom_minimum_size.y = minf(310.0, maxf(150.0, vp_size.y - 280.0))
+		_flag_scroll.custom_minimum_size.y = minf(310.0, maxf(110.0, vp_size.y - 240.0))
 	if _bag_scroll and is_instance_valid(_bag_scroll):
-		_bag_scroll.custom_minimum_size.x = minf(325.0, maxf(200.0, vp_size.x - 80.0))
-		_bag_scroll.custom_minimum_size.y = minf(280.0, maxf(140.0, vp_size.y - 300.0))
+		_bag_scroll.custom_minimum_size.x = minf(325.0, maxf(190.0, vp_size.x - 80.0))
+		_bag_scroll.custom_minimum_size.y = minf(280.0, maxf(110.0, vp_size.y - 240.0))
 	if _store_outer_scroll and is_instance_valid(_store_outer_scroll):
-		_store_outer_scroll.custom_minimum_size.y = minf(430.0, maxf(200.0, vp_size.y - 210.0))
+		_store_outer_scroll.custom_minimum_size.y = minf(420.0, maxf(110.0, vp_size.y - 210.0))
 	if _settings_scroll and is_instance_valid(_settings_scroll):
-		_settings_scroll.custom_minimum_size.y = minf(400.0, maxf(170.0, vp_size.y - 190.0))
+		_settings_scroll.custom_minimum_size.y = (0.0 if not is_mobile else minf(380.0, maxf(130.0, vp_size.y - 180.0)))
 	if _level_scroll and is_instance_valid(_level_scroll):
-		_level_scroll.custom_minimum_size.y = minf(360.0, maxf(160.0, vp_size.y - 220.0))
+		_level_scroll.custom_minimum_size.y = minf(360.0, maxf(130.0, vp_size.y - 210.0))
 	if _help_scroll and is_instance_valid(_help_scroll):
-		_help_scroll.custom_minimum_size.y = minf(370.0, maxf(170.0, vp_size.y - 190.0))
+		_help_scroll.custom_minimum_size.y = minf(370.0, maxf(130.0, vp_size.y - 190.0))
 	if _about_scroll and is_instance_valid(_about_scroll):
-		_about_scroll.custom_minimum_size.y = minf(350.0, maxf(170.0, vp_size.y - 190.0))
+		_about_scroll.custom_minimum_size.y = minf(350.0, maxf(120.0, vp_size.y - 190.0))
 	if bags_container is BoxContainer:
 		(bags_container as BoxContainer).vertical = is_compact
-	# Live-switch between Desktop & Mobile Main Menu if viewport rotates/resizes
-	if (menu_panel and menu_panel.visible) or (mobile_menu_root and mobile_menu_root.visible):
-		menu_panel.visible = not is_mobile
-		if mobile_menu_root:
-			mobile_menu_root.visible = is_mobile
-		if ranking_panel:
-			ranking_panel.visible = (not is_mobile) and vp_size.x >= 900.0
+	if (menu_panel and menu_panel.visible) or (mobile_menu_root and mobile_menu_root.visible) or (mobile_rank_panel and mobile_rank_panel.visible):
+		if mobile_rank_panel and mobile_rank_panel.visible and not is_mobile:
+			show_menu()
+		else:
+			menu_panel.visible = not is_mobile
+			if mobile_menu_root:
+				mobile_menu_root.visible = is_mobile and not (mobile_rank_panel and mobile_rank_panel.visible)
+			if ranking_panel:
+				ranking_panel.visible = (not is_mobile) and vp_size.x >= 900.0
 
 
 func _build_ui(season_info: Dictionary) -> void:
@@ -573,7 +605,7 @@ func _build_ui(season_info: Dictionary) -> void:
 
 	var menu_logo := TextureRect.new()
 	menu_logo.texture = _icon_mountain
-	menu_logo.custom_minimum_size = Vector2(48, 48)
+	menu_logo.custom_minimum_size = Vector2(38, 38)
 	menu_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	title_row.add_child(menu_logo)
@@ -585,7 +617,7 @@ func _build_ui(season_info: Dictionary) -> void:
 
 	_menu_title_label = Label.new()
 	_menu_title_label.text = "MOUNTAIN CLIMBER"
-	_menu_title_label.add_theme_font_size_override("font_size", 24)
+	_menu_title_label.add_theme_font_size_override("font_size", 21)
 	_menu_title_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	title_col.add_child(_menu_title_label)
 
@@ -663,6 +695,28 @@ func _build_ui(season_info: Dictionary) -> void:
 	menu_bag_label.add_theme_font_size_override("font_size", 11)
 	menu_bag_label.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
 	right_col.add_child(menu_bag_label)
+
+	# Mountain progression bar (always visible even after best_time is set!)
+	var prog_row := HBoxContainer.new()
+	prog_row.add_theme_constant_override("separation", 8)
+	menu_vbox.add_child(prog_row)
+
+	_menu_progress_label = Label.new()
+	_menu_progress_label.text = "Progress 1/40"
+	_menu_progress_label.add_theme_font_size_override("font_size", 11)
+	_menu_progress_label.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
+	prog_row.add_child(_menu_progress_label)
+
+	_menu_progress_bar = ProgressBar.new()
+	_menu_progress_bar.min_value = 0.0
+	_menu_progress_bar.max_value = 40.0
+	_menu_progress_bar.value = float(unlocked_level)
+	_menu_progress_bar.show_percentage = false
+	_menu_progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_menu_progress_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_menu_progress_bar.custom_minimum_size = Vector2(0, 8)
+	UIThemeScript.style_progress_bar(_menu_progress_bar)
+	prog_row.add_child(_menu_progress_bar)
 
 	# Primary Play CTA
 	menu_play_btn = Button.new()
@@ -764,6 +818,8 @@ func _build_ui(season_info: Dictionary) -> void:
 	m_chip_row.add_child(mobile_flag_preview)
 
 	mobile_name_label = Label.new()
+	mobile_name_label.clip_text = true
+	mobile_name_label.custom_minimum_size = Vector2(60, 0)
 	mobile_name_label.add_theme_font_size_override("font_size", 13)
 	mobile_name_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	m_chip_row.add_child(mobile_name_label)
@@ -781,21 +837,21 @@ func _build_ui(season_info: Dictionary) -> void:
 	m_chip_row.add_child(mobile_rudraksha_label)
 
 	# Bottom-sheet thumb-friendly action deck
-	var m_sheet := PanelContainer.new()
-	m_sheet.anchor_left = 0.0
-	m_sheet.anchor_right = 1.0
-	m_sheet.anchor_top = 1.0
-	m_sheet.anchor_bottom = 1.0
-	m_sheet.offset_left = 14
-	m_sheet.offset_right = -14
-	m_sheet.offset_bottom = -16
-	m_sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	m_sheet.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.90), UIThemeScript.BORDER_SUBTLE, 20, 18, 16, 16))
-	mobile_menu_root.add_child(m_sheet)
+	_m_sheet = PanelContainer.new()
+	_m_sheet.anchor_left = 0.0
+	_m_sheet.anchor_right = 1.0
+	_m_sheet.anchor_top = 1.0
+	_m_sheet.anchor_bottom = 1.0
+	_m_sheet.offset_left = 14
+	_m_sheet.offset_right = -14
+	_m_sheet.offset_bottom = -16
+	_m_sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_m_sheet.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.090, 0.137, 0.173, 0.92), UIThemeScript.BORDER_SUBTLE, 14, 18, 16, 10))
+	mobile_menu_root.add_child(_m_sheet)
 
 	var m_vb := VBoxContainer.new()
 	m_vb.add_theme_constant_override("separation", 10)
-	m_sheet.add_child(m_vb)
+	_m_sheet.add_child(m_vb)
 
 	var m_title_row := HBoxContainer.new()
 	m_title_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1089,11 +1145,11 @@ func _build_ui(season_info: Dictionary) -> void:
 	_flag_scroll.custom_minimum_size = Vector2(560, 310)
 	_flag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	flags_container.add_child(_flag_scroll)
-	var flag_grid := GridContainer.new()
-	flag_grid.columns = 4
-	flag_grid.add_theme_constant_override("h_separation", 10)
-	flag_grid.add_theme_constant_override("v_separation", 10)
-	_flag_scroll.add_child(flag_grid)
+	_flag_grid = GridContainer.new()
+	_flag_grid.columns = 4
+	_flag_grid.add_theme_constant_override("h_separation", 10)
+	_flag_grid.add_theme_constant_override("v_separation", 10)
+	_flag_scroll.add_child(_flag_grid)
 
 	for fid in flag_lib.FLAG_ORDER:
 		var card := PanelContainer.new()
@@ -1115,7 +1171,7 @@ func _build_ui(season_info: Dictionary) -> void:
 		btn.pressed.connect(func(): ui_clicked.emit(); _on_flag_picked(fid))
 		card_vb.add_child(btn)
 		store_buttons[fid] = btn
-		flag_grid.add_child(card)
+		_flag_grid.add_child(card)
 
 	# BAGS TAB (with live 360° 3D SubViewport preview)
 	bags_container = BoxContainer.new()
@@ -1162,58 +1218,61 @@ func _build_ui(season_info: Dictionary) -> void:
 	_bag_scroll.custom_minimum_size = Vector2(325, 290)
 	_bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bags_container.add_child(_bag_scroll)
-	var bag_grid := GridContainer.new()
-	bag_grid.columns = 2
-	bag_grid.add_theme_constant_override("h_separation", 8)
-	bag_grid.add_theme_constant_override("v_separation", 8)
-	_bag_scroll.add_child(bag_grid)
+	_bag_grid = GridContainer.new()
+	_bag_grid.columns = 2
+	_bag_grid.add_theme_constant_override("h_separation", 8)
+	_bag_grid.add_theme_constant_override("v_separation", 8)
+	_bag_scroll.add_child(_bag_grid)
 
 	for bid in flag_lib.FLAG_ORDER:
 		var bbtn := Button.new()
-		bbtn.custom_minimum_size = Vector2(146, 42)
+		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bbtn.custom_minimum_size = Vector2(130, 40)
 		bbtn.clip_text = true
 		UIThemeScript.style_button(bbtn, "secondary")
 		bbtn.pressed.connect(func(): ui_clicked.emit(); _on_bag_picked(bid))
 		bag_buttons[bid] = bbtn
-		bag_grid.add_child(bbtn)
+		_bag_grid.add_child(bbtn)
 
 	# BOOTS TAB
 	boots_container = VBoxContainer.new()
 	boots_container.visible = false
 	store_content.add_child(boots_container)
-	var boots_grid := GridContainer.new()
-	boots_grid.columns = 2
-	boots_grid.add_theme_constant_override("h_separation", 10)
-	boots_grid.add_theme_constant_override("v_separation", 10)
-	boots_container.add_child(boots_grid)
+	_boots_grid = GridContainer.new()
+	_boots_grid.columns = 2
+	_boots_grid.add_theme_constant_override("h_separation", 10)
+	_boots_grid.add_theme_constant_override("v_separation", 10)
+	boots_container.add_child(_boots_grid)
 	for boot_id in gear_cat.BOOTS_ORDER:
 		var b_btn := Button.new()
 		b_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_btn.custom_minimum_size = Vector2(220, 50)
+		b_btn.custom_minimum_size = Vector2(0, 48)
+		b_btn.clip_text = true
 		UIThemeScript.style_button(b_btn, "secondary")
 		var bc: String = boot_id
 		b_btn.pressed.connect(func(): ui_clicked.emit(); _on_boot_picked(bc))
 		boot_buttons[boot_id] = b_btn
-		boots_grid.add_child(b_btn)
+		_boots_grid.add_child(b_btn)
 
 	# GLOVES TAB
 	gloves_container = VBoxContainer.new()
 	gloves_container.visible = false
 	store_content.add_child(gloves_container)
-	var gloves_grid := GridContainer.new()
-	gloves_grid.columns = 2
-	gloves_grid.add_theme_constant_override("h_separation", 10)
-	gloves_grid.add_theme_constant_override("v_separation", 10)
-	gloves_container.add_child(gloves_grid)
+	_gloves_grid = GridContainer.new()
+	_gloves_grid.columns = 2
+	_gloves_grid.add_theme_constant_override("h_separation", 10)
+	_gloves_grid.add_theme_constant_override("v_separation", 10)
+	gloves_container.add_child(_gloves_grid)
 	for glove_id in gear_cat.GLOVES_ORDER:
 		var g_btn := Button.new()
 		g_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g_btn.custom_minimum_size = Vector2(220, 50)
+		g_btn.custom_minimum_size = Vector2(0, 48)
+		g_btn.clip_text = true
 		UIThemeScript.style_button(g_btn, "secondary")
 		var gc: String = glove_id
 		g_btn.pressed.connect(func(): ui_clicked.emit(); _on_glove_picked(gc))
 		glove_buttons[glove_id] = g_btn
-		gloves_grid.add_child(g_btn)
+		_gloves_grid.add_child(g_btn)
 
 	var back_btn := Button.new()
 	back_btn.text = "Back to Menu"
@@ -1324,8 +1383,8 @@ func _build_ui(season_info: Dictionary) -> void:
 	hud_pause_btn.anchor_right = 1.0
 	hud_pause_btn.anchor_top = 0.0
 	hud_pause_btn.anchor_bottom = 0.0
-	hud_pause_btn.offset_left = -114
-	hud_pause_btn.offset_right = -70
+	hud_pause_btn.offset_left = -60
+	hud_pause_btn.offset_right = -16
 	hud_pause_btn.offset_top = 16
 	hud_pause_btn.offset_bottom = 60
 	UIThemeScript.style_button(hud_pause_btn, "secondary")
@@ -1476,36 +1535,46 @@ func _build_ui(season_info: Dictionary) -> void:
 	settings_gear_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
 	add_child(settings_gear_btn)
 
-	# --- SETTINGS & PROFILE PANEL ---
-	settings_panel = _make_centered_panel(480)
+	# --- SETTINGS & PROFILE PANEL (2-Column Desktop, Zero-Scroll + Sticky Footer) ---
+	settings_panel = _make_centered_panel(780)
 	var set_outer_vbox := VBoxContainer.new()
-	set_outer_vbox.add_theme_constant_override("separation", 10)
+	set_outer_vbox.add_theme_constant_override("separation", 12)
 	settings_panel.add_child(set_outer_vbox)
 
 	var set_title := Label.new()
 	set_title.text = "SETTINGS & PROFILE"
 	set_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	set_title.add_theme_font_size_override("font_size", 24)
+	set_title.add_theme_font_size_override("font_size", 22)
 	set_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
 	set_outer_vbox.add_child(set_title)
 
 	_settings_scroll = ScrollContainer.new()
 	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_settings_scroll.custom_minimum_size = Vector2(0, 380)
+	_settings_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_settings_scroll.custom_minimum_size = Vector2(0, 0)
 	set_outer_vbox.add_child(_settings_scroll)
 
-	var set_vbox := VBoxContainer.new()
-	set_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	set_vbox.add_theme_constant_override("separation", 9)
-	_settings_scroll.add_child(set_vbox)
+	_settings_cols = BoxContainer.new()
+	_settings_cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_cols.add_theme_constant_override("separation", 14)
+	_settings_scroll.add_child(_settings_cols)
 
-	# Audio
-	set_vbox.add_child(_make_section_label("Audio"))
+	# LEFT COLUMN CARD: AUDIO + GRAPHICS
+	var left_card := PanelContainer.new()
+	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_CARD_SUBTLE, UIThemeScript.BORDER_SUBTLE, 10, 14, 12, 4))
+	_settings_cols.add_child(left_card)
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 8)
+	left_card.add_child(left_vb)
+
+	left_vb.add_child(_make_section_label("Audio"))
 
 	settings_music_label = Label.new()
-	settings_music_label.text = "Ambience (Wind) Volume: %d%%" % int(round(music_volume * 100.0))
+	settings_music_label.text = "Ambience (Wind): %d%%" % int(round(music_volume * 100.0))
+	settings_music_label.add_theme_font_size_override("font_size", 12)
 	settings_music_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
-	set_vbox.add_child(settings_music_label)
+	left_vb.add_child(settings_music_label)
 
 	settings_music_slider = HSlider.new()
 	settings_music_slider.min_value = 0.0
@@ -1514,12 +1583,13 @@ func _build_ui(season_info: Dictionary) -> void:
 	settings_music_slider.value = music_volume
 	UIThemeScript.style_slider(settings_music_slider)
 	settings_music_slider.value_changed.connect(_on_music_slider_changed)
-	set_vbox.add_child(settings_music_slider)
+	left_vb.add_child(settings_music_slider)
 
 	settings_sfx_label = Label.new()
 	settings_sfx_label.text = "SFX Volume: %d%%" % int(round(sfx_volume * 100.0))
+	settings_sfx_label.add_theme_font_size_override("font_size", 12)
 	settings_sfx_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
-	set_vbox.add_child(settings_sfx_label)
+	left_vb.add_child(settings_sfx_label)
 
 	settings_sfx_slider = HSlider.new()
 	settings_sfx_slider.min_value = 0.0
@@ -1528,15 +1598,64 @@ func _build_ui(season_info: Dictionary) -> void:
 	settings_sfx_slider.value = sfx_volume
 	UIThemeScript.style_slider(settings_sfx_slider)
 	settings_sfx_slider.value_changed.connect(_on_sfx_slider_changed)
-	set_vbox.add_child(settings_sfx_slider)
+	left_vb.add_child(settings_sfx_slider)
 
-	# Controls
-	set_vbox.add_child(_make_section_label("Controls & Graphics"))
+	settings_mute_btn = Button.new()
+	settings_mute_btn.text = "Sound: ON"
+	settings_mute_btn.custom_minimum_size = Vector2(0, 36)
+	UIThemeScript.style_button(settings_mute_btn, "secondary")
+	settings_mute_btn.pressed.connect(func(): ui_clicked.emit(); mute_toggled.emit())
+	left_vb.add_child(settings_mute_btn)
+
+	left_vb.add_child(HSeparator.new())
+	left_vb.add_child(_make_section_label("Graphics"))
+
+	var gfx_grid := GridContainer.new()
+	gfx_grid.columns = 2
+	gfx_grid.add_theme_constant_override("h_separation", 8)
+	gfx_grid.add_theme_constant_override("v_separation", 8)
+	left_vb.add_child(gfx_grid)
+
+	settings_quality_btn = Button.new()
+	settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
+	settings_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_quality_btn.custom_minimum_size = Vector2(0, 36)
+	UIThemeScript.style_button(settings_quality_btn, "secondary")
+	settings_quality_btn.pressed.connect(func(): ui_clicked.emit(); _on_cycle_quality())
+	gfx_grid.add_child(settings_quality_btn)
+
+	settings_motion_btn = Button.new()
+	settings_motion_btn.text = "Motion: Reduced" if reduced_motion else "Motion: Full"
+	settings_motion_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_motion_btn.custom_minimum_size = Vector2(0, 36)
+	UIThemeScript.style_button(settings_motion_btn, "secondary")
+	settings_motion_btn.pressed.connect(func(): ui_clicked.emit(); _on_toggle_reduced_motion())
+	gfx_grid.add_child(settings_motion_btn)
+
+	settings_fullscreen_btn = Button.new()
+	var fs_now: int = DisplayServer.window_get_mode()
+	settings_fullscreen_btn.text = "Windowed" if (fs_now == DisplayServer.WINDOW_MODE_FULLSCREEN or fs_now == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN) else "Fullscreen"
+	settings_fullscreen_btn.custom_minimum_size = Vector2(0, 36)
+	UIThemeScript.style_button(settings_fullscreen_btn, "secondary")
+	settings_fullscreen_btn.pressed.connect(func(): ui_clicked.emit(); _on_toggle_fullscreen())
+	left_vb.add_child(settings_fullscreen_btn)
+
+	# RIGHT COLUMN CARD: CONTROLS + CLIMBER PROFILE
+	var right_card := PanelContainer.new()
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(UIThemeScript.BG_CARD_SUBTLE, UIThemeScript.BORDER_SUBTLE, 10, 14, 12, 4))
+	_settings_cols.add_child(right_card)
+	var right_vb := VBoxContainer.new()
+	right_vb.add_theme_constant_override("separation", 8)
+	right_card.add_child(right_vb)
+
+	right_vb.add_child(_make_section_label("Controls"))
 
 	settings_sens_label = Label.new()
 	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
+	settings_sens_label.add_theme_font_size_override("font_size", 12)
 	settings_sens_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
-	set_vbox.add_child(settings_sens_label)
+	right_vb.add_child(settings_sens_label)
 
 	settings_sens_slider = HSlider.new()
 	settings_sens_slider.min_value = 0.001
@@ -1545,88 +1664,63 @@ func _build_ui(season_info: Dictionary) -> void:
 	settings_sens_slider.value = mouse_sens
 	UIThemeScript.style_slider(settings_sens_slider)
 	settings_sens_slider.value_changed.connect(_on_sens_slider_changed)
-	set_vbox.add_child(settings_sens_slider)
+	right_vb.add_child(settings_sens_slider)
 
-	var toggle_grid := GridContainer.new()
-	toggle_grid.columns = 2
-	toggle_grid.add_theme_constant_override("h_separation", 8)
-	toggle_grid.add_theme_constant_override("v_separation", 8)
-	set_vbox.add_child(toggle_grid)
-
-	settings_mute_btn = Button.new()
-	settings_mute_btn.text = "Sound: ON"
-	settings_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_mute_btn.custom_minimum_size = Vector2(0, 38)
-	UIThemeScript.style_button(settings_mute_btn, "secondary")
-	settings_mute_btn.pressed.connect(func(): mute_toggled.emit())
-	toggle_grid.add_child(settings_mute_btn)
+	var ctrl_grid := GridContainer.new()
+	ctrl_grid.columns = 2
+	ctrl_grid.add_theme_constant_override("h_separation", 8)
+	ctrl_grid.add_theme_constant_override("v_separation", 8)
+	right_vb.add_child(ctrl_grid)
 
 	settings_touch_btn = Button.new()
 	settings_touch_btn.text = "Touch: ON" if touch_enabled else "Touch: OFF"
 	settings_touch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_touch_btn.custom_minimum_size = Vector2(0, 38)
+	settings_touch_btn.custom_minimum_size = Vector2(0, 36)
 	UIThemeScript.style_button(settings_touch_btn, "secondary")
-	settings_touch_btn.pressed.connect(_on_toggle_touch_controls)
-	toggle_grid.add_child(settings_touch_btn)
-
-	settings_quality_btn = Button.new()
-	settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
-	settings_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_quality_btn.custom_minimum_size = Vector2(0, 38)
-	UIThemeScript.style_button(settings_quality_btn, "secondary")
-	settings_quality_btn.pressed.connect(_on_cycle_quality)
-	toggle_grid.add_child(settings_quality_btn)
+	settings_touch_btn.pressed.connect(func(): ui_clicked.emit(); _on_toggle_touch_controls())
+	ctrl_grid.add_child(settings_touch_btn)
 
 	settings_auto_jump_btn = Button.new()
 	settings_auto_jump_btn.text = "Auto Jump: ON" if auto_jump_enabled else "Auto Jump: OFF"
 	settings_auto_jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_auto_jump_btn.custom_minimum_size = Vector2(0, 38)
+	settings_auto_jump_btn.custom_minimum_size = Vector2(0, 36)
 	UIThemeScript.style_button(settings_auto_jump_btn, "secondary")
-	settings_auto_jump_btn.pressed.connect(_on_toggle_auto_jump)
-	toggle_grid.add_child(settings_auto_jump_btn)
+	settings_auto_jump_btn.pressed.connect(func(): ui_clicked.emit(); _on_toggle_auto_jump())
+	ctrl_grid.add_child(settings_auto_jump_btn)
 
-	settings_fullscreen_btn = Button.new()
-	settings_fullscreen_btn.text = "Fullscreen"
-	settings_fullscreen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_fullscreen_btn.custom_minimum_size = Vector2(0, 38)
-	UIThemeScript.style_button(settings_fullscreen_btn, "secondary")
-	settings_fullscreen_btn.pressed.connect(_on_toggle_fullscreen)
-	toggle_grid.add_child(settings_fullscreen_btn)
+	right_vb.add_child(HSeparator.new())
+	right_vb.add_child(_make_section_label("Climber Profile"))
 
-	settings_motion_btn = Button.new()
-	settings_motion_btn.text = "Motion: Reduced" if reduced_motion else "Motion: Full"
-	settings_motion_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_motion_btn.custom_minimum_size = Vector2(0, 38)
-	UIThemeScript.style_button(settings_motion_btn, "secondary")
-	settings_motion_btn.pressed.connect(_on_toggle_reduced_motion)
-	toggle_grid.add_child(settings_motion_btn)
-
-	# Profile
-	set_vbox.add_child(_make_section_label("Climber Profile"))
+	var prof_row := HBoxContainer.new()
+	prof_row.add_theme_constant_override("separation", 8)
+	right_vb.add_child(prof_row)
 
 	settings_name_input = LineEdit.new()
 	settings_name_input.placeholder_text = "Enter username..."
 	settings_name_input.max_length = 18
-	settings_name_input.custom_minimum_size = Vector2(0, 40)
+	settings_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_name_input.custom_minimum_size = Vector2(0, 38)
 	UIThemeScript.style_line_edit(settings_name_input)
-	set_vbox.add_child(settings_name_input)
+	prof_row.add_child(settings_name_input)
 
 	var save_prof_btn := Button.new()
-	save_prof_btn.text = "Save Profile"
-	save_prof_btn.custom_minimum_size = Vector2(0, 40)
+	save_prof_btn.text = "Save"
+	save_prof_btn.custom_minimum_size = Vector2(80, 38)
 	UIThemeScript.style_button(save_prof_btn, "primary")
 	save_prof_btn.pressed.connect(func(): ui_clicked.emit(); _on_save_settings_profile())
-	set_vbox.add_child(save_prof_btn)
+	prof_row.add_child(save_prof_btn)
 
 	settings_stats_label = Label.new()
-	settings_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings_stats_label.add_theme_font_size_override("font_size", 12)
 	settings_stats_label.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
-	set_vbox.add_child(settings_stats_label)
+	right_vb.add_child(settings_stats_label)
+
+	# VISUALLY SEPARATED STICKY FOOTER
+	set_outer_vbox.add_child(HSeparator.new())
 
 	var set_footer := HBoxContainer.new()
-	set_footer.add_theme_constant_override("separation", 10)
+	set_footer.add_theme_constant_override("separation", 12)
 	set_outer_vbox.add_child(set_footer)
 
 	var reset_btn := Button.new()
@@ -1737,7 +1831,7 @@ func _build_ui(season_info: Dictionary) -> void:
 
 	var about_body := Label.new()
 	about_body.text = (
-		"Born in the heart of Nepal's Himalayas, Mountain Climber takes you across 8 iconic trekking chapters and 40 handcrafted stages — from Pokhara and Dharan to Lukla, Langtang, Jomsom, Manang, Dolpo, and Ilam.\n\n" +
+		"Born in the heart of Nepal's Himalayas, Mountain Climber takes you across 8 iconic trekking chapters and 40 handcrafted stages - from Pokhara and Dharan to Lukla, Langtang, Jomsom, Manang, Dolpo, and Ilam.\n\n" +
 		"Features include 48 Asian country flags, 360 deg expedition backpacks, the Rudraksha rarity store (Common, Rare, Mythic, Legendary), Nepali temples, Jholunge Pool bridges, 3D Khola rivers, seasonal Nepal Ritu weather, fellow AI climbers, and scalable graphics up to Ultra.\n\n" +
 		"Built with Godot 4 (GL Compatibility) and 100% original procedural DSP audio for smooth play on desktop, mobile, and the web."
 	)
@@ -2049,6 +2143,7 @@ func _refresh_glove_ui() -> void:
 
 func _on_level_picked(level_num: int) -> void:
 	selected_level = level_num
+	_save_profile()
 	_refresh_level_ui()
 	play_level_pressed.emit(level_num)
 
@@ -2265,8 +2360,8 @@ func _build_touch_controls() -> void:
 	run_btn.anchor_right = 1.0
 	run_btn.anchor_top = 1.0
 	run_btn.anchor_bottom = 1.0
-	run_btn.offset_left = -172
-	run_btn.offset_right = -98
+	run_btn.offset_left = -180
+	run_btn.offset_right = -104
 	run_btn.offset_top = -86
 	run_btn.offset_bottom = -24
 	run_btn.modulate = Color(1, 1, 1, 0.88)
@@ -2341,6 +2436,7 @@ func _on_toggle_touch_controls() -> void:
 	if not touch_enabled:
 		_reset_joystick()
 		touch_sprint_changed.emit(false)
+	_save_profile()
 
 
 func _on_toggle_auto_jump() -> void:
@@ -2403,6 +2499,14 @@ func show_settings() -> void:
 		_previous_screen = "hud"
 	elif pause_panel.visible:
 		_previous_screen = "pause"
+	elif level_panel.visible:
+		_previous_screen = "levels"
+	elif help_panel.visible:
+		_previous_screen = "help"
+	elif about_panel.visible:
+		_previous_screen = "about"
+	elif finish_panel.visible:
+		_previous_screen = "finish"
 	else:
 		_previous_screen = "menu"
 	_hide_all()
@@ -2412,7 +2516,7 @@ func show_settings() -> void:
 	settings_sens_slider.value = mouse_sens
 	settings_sens_label.text = "Mouse Sensitivity: %.1f" % (mouse_sens * 1000.0)
 	settings_music_slider.value = music_volume
-	settings_music_label.text = "Ambience (Wind) Volume: %d%%" % int(round(music_volume * 100.0))
+	settings_music_label.text = "Ambience (Wind): %d%%" % int(round(music_volume * 100.0))
 	settings_sfx_slider.value = sfx_volume
 	settings_sfx_label.text = "SFX Volume: %d%%" % int(round(sfx_volume * 100.0))
 	var flag_lib = load("res://scripts/flag_library.gd")
@@ -2427,12 +2531,22 @@ func show_settings() -> void:
 
 
 func _close_overlay() -> void:
-	if _previous_screen == "hud":
-		show_hud(selected_level)
-	elif _previous_screen == "pause":
-		show_pause()
-	else:
-		show_menu()
+	match _previous_screen:
+		"hud":
+			show_hud(selected_level)
+		"pause":
+			show_pause()
+		"levels":
+			show_levels()
+		"help":
+			show_help()
+		"about":
+			show_about()
+		"finish":
+			_hide_all()
+			finish_panel.visible = true
+		_:
+			show_menu()
 
 
 func _on_save_settings_profile() -> void:
@@ -2442,8 +2556,13 @@ func _on_save_settings_profile() -> void:
 	player_name = typed
 	_save_profile()
 	login_changed.emit(player_name)
+	var flag_lib = load("res://scripts/flag_library.gd")
+	settings_stats_label.text = "Saved! Progress: %d/40  |  Flag: %s  |  Bag: %s" % [
+		unlocked_level,
+		flag_lib.FLAG_NAMES.get(selected_flag_id, "Nepal"),
+		flag_lib.FLAG_NAMES.get(selected_bag_id, "Nepal"),
+	]
 	show_toast("Profile saved: %s" % player_name, UIThemeScript.PRIMARY, 1.8)
-	_close_overlay()
 
 
 func show_help() -> void:
@@ -2451,8 +2570,6 @@ func show_help() -> void:
 	dim_backdrop.visible = true
 	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	help_panel.visible = true
-	if settings_gear_btn:
-		settings_gear_btn.visible = true
 	UIThemeScript.animate_panel_in(help_panel, self, reduced_motion)
 	call_deferred("_focus_first", help_panel)
 
@@ -2462,8 +2579,6 @@ func show_about() -> void:
 	dim_backdrop.visible = true
 	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	about_panel.visible = true
-	if settings_gear_btn:
-		settings_gear_btn.visible = true
 	UIThemeScript.animate_panel_in(about_panel, self, reduced_motion)
 	call_deferred("_focus_first", about_panel)
 
@@ -2516,7 +2631,11 @@ func show_menu() -> void:
 	if best_time > 0.0:
 		best_label.text = "Best Time: %s" % _format_time(best_time)
 	else:
-		best_label.text = "Unlocked: %d/40" % unlocked_level
+		best_label.text = "Best Time: --:--"
+	if _menu_progress_label:
+		_menu_progress_label.text = "Progress %d/40" % unlocked_level
+	if _menu_progress_bar:
+		_menu_progress_bar.value = float(unlocked_level)
 	_refresh_ranking_ui()
 	var is_mobile: bool = _is_mobile_layout()
 	menu_panel.visible = not is_mobile
@@ -2569,18 +2688,25 @@ func _refresh_ranking_ui() -> void:
 
 
 func _make_rank_row(entry: Dictionary, flag_lib) -> Control:
+	var is_p: bool = bool(entry["is_player"])
+	var card := PanelContainer.new()
+	var row_bg: Color = Color(0.961, 0.710, 0.267, 0.14) if is_p else Color(0.145, 0.208, 0.255, 0.55)
+	var row_border: Color = UIThemeScript.PRIMARY if is_p else Color(1.0, 1.0, 1.0, 0.08)
+	card.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(row_bg, row_border, 8, 8, 5, 0))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	var is_p: bool = bool(entry["is_player"])
+	card.add_child(row)
 	var r_lbl := Label.new()
 	r_lbl.text = "#%d" % int(entry["rank"])
-	r_lbl.custom_minimum_size = Vector2(26, 0)
+	r_lbl.custom_minimum_size = Vector2(28, 0)
+	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_lbl.add_theme_font_size_override("font_size", 12)
 	r_lbl.add_theme_color_override("font_color", UIThemeScript.PRIMARY if is_p else UIThemeScript.TEXT_SECONDARY)
 	row.add_child(r_lbl)
 	var f_tex := TextureRect.new()
 	f_tex.texture = flag_lib.get_flag_texture(str(entry["flag_id"]))
 	f_tex.custom_minimum_size = Vector2(22, 15)
+	f_tex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	f_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	f_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	row.add_child(f_tex)
@@ -2593,10 +2719,12 @@ func _make_rank_row(entry: Dictionary, flag_lib) -> Control:
 	row.add_child(n_lbl)
 	var s_lbl := Label.new()
 	s_lbl.text = str(int(entry["score"]))
+	s_lbl.custom_minimum_size = Vector2(44, 0)
+	s_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	s_lbl.add_theme_font_size_override("font_size", 12)
 	s_lbl.add_theme_color_override("font_color", UIThemeScript.PRIMARY if is_p else UIThemeScript.SECONDARY)
 	row.add_child(s_lbl)
-	return row
+	return card
 
 
 func show_levels() -> void:
@@ -2605,8 +2733,6 @@ func show_levels() -> void:
 	dim_backdrop.color = Color(0.063, 0.094, 0.125, 0.56)
 	_refresh_level_ui()
 	level_panel.visible = true
-	if settings_gear_btn:
-		settings_gear_btn.visible = true
 	UIThemeScript.animate_panel_in(level_panel, self, reduced_motion)
 	call_deferred("_focus_first", level_panel)
 
@@ -2634,8 +2760,6 @@ func show_hud(level_num: int) -> void:
 		hud_level_label.text = "%s L%d/5" % [cfg["chapter_city"], int(cfg["level_in_chapter"])]
 	_refresh_rudraksha_ui()
 	hud_root.visible = true
-	if settings_gear_btn:
-		settings_gear_btn.visible = true
 
 
 func show_pause() -> void:
@@ -2643,8 +2767,6 @@ func show_pause() -> void:
 	dim_backdrop.visible = true
 	dim_backdrop.color = UIThemeScript.BG_DIM
 	pause_panel.visible = true
-	if settings_gear_btn:
-		settings_gear_btn.visible = true
 	UIThemeScript.animate_panel_in(pause_panel, self, reduced_motion)
 	call_deferred("_focus_first", pause_panel)
 
@@ -2672,7 +2794,7 @@ func show_finish(level_num: int, end_name: String, run_time: float) -> void:
 	var ch_num: int = int(cfg["chapter_num"])
 	var lv_in_ch: int = int(cfg["level_in_chapter"])
 	var is_new_best: bool = (best_time <= 0.0) or (run_time < best_time)
-	if is_new_best and level_num >= 40:
+	if is_new_best and level_num >= 1:
 		best_time = run_time
 		_save_profile()
 	finish_stat_best.text = _format_time(best_time) if best_time > 0.0 else ("%d/40" % (unlocked_level - 1))

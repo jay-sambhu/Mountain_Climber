@@ -1,39 +1,41 @@
 class_name UITheme
 extends RefCounted
 
-# Premium Adventure Gaming Design System
+# Mountain Climber UI/UX Refinement V2 Design System
 # Palette:
-#   Background:     #101820
-#   Panel:          #202B35
-#   Primary:        #F5A623 (Expedition Orange)
-#   Secondary:      #DCE6EC
-#   Success:        #42C98A
-#   Danger:         #E45B50
-#   Main text:      #FFFFFF
-#   Secondary text: #AAB6C2
+#   Background panel:  #17232C
+#   Secondary panel:   #253541
+#   Primary accent:    #F5B544
+#   Secondary accent:  #6EC8A5
+#   Primary text:      #F4F6F8
+#   Secondary text:    #AAB8C3
+#   Borders:           rgba(255, 255, 255, 0.12)
 
-const BG_DARK: Color = Color(0.063, 0.094, 0.125, 1.0)         # #101820
-const BG_DIM: Color = Color(0.063, 0.094, 0.125, 0.68)          # Dimmed overlay
-const BG_CARD_SUBTLE: Color = Color(0.094, 0.133, 0.169, 0.90)  # Inner inset surface
-const PANEL_BG: Color = Color(0.125, 0.169, 0.208, 0.92)        # #202B35 translucent
-const PANEL_BG_HUD: Color = Color(0.063, 0.094, 0.125, 0.80)    # Translucent HUD pill
-const PANEL_BG_SOLID: Color = Color(0.125, 0.169, 0.208, 0.98)
-const PRIMARY: Color = Color(0.961, 0.651, 0.137, 1.0)          # #F5A623
-const PRIMARY_DARK: Color = Color(0.75, 0.46, 0.06, 1.0)
-const PRIMARY_LIGHT: Color = Color(1.0, 0.74, 0.30, 1.0)
-const SECONDARY: Color = Color(0.863, 0.902, 0.925, 1.0)        # #DCE6EC
-const SUCCESS: Color = Color(0.259, 0.788, 0.541, 1.0)          # #42C98A
-const DANGER: Color = Color(0.894, 0.357, 0.314, 1.0)           # #E45B50
-const TEXT_MAIN: Color = Color(1.0, 1.0, 1.0, 1.0)              # #FFFFFF
-const TEXT_SECONDARY: Color = Color(0.667, 0.714, 0.761, 1.0)   # #AAB6C2
-const DARK_TEXT: Color = Color(0.063, 0.094, 0.125, 1.0)        # Dark ink on orange buttons
-const BORDER_SUBTLE: Color = Color(0.863, 0.902, 0.925, 0.16)
-const BORDER_ACTIVE: Color = Color(0.961, 0.651, 0.137, 0.65)
-const MASTER_PURPLE: Color = Color(0.76, 0.46, 0.98, 1.0)
+const BG_DARK: Color = Color(0.067, 0.102, 0.129, 1.0)          # Deep alpine base
+const BG_DIM: Color = Color(0.067, 0.102, 0.129, 0.62)           # Dimmed overlay
+const BG_PANEL: Color = Color(0.090, 0.137, 0.173, 0.90)         # #17232C
+const BG_SECONDARY: Color = Color(0.145, 0.208, 0.255, 0.92)     # #253541
+const BG_CARD_SUBTLE: Color = Color(0.145, 0.208, 0.255, 0.92)   # #253541 inset surface
+const PANEL_BG: Color = Color(0.090, 0.137, 0.173, 0.90)         # #17232C translucent
+const PANEL_BG_HUD: Color = Color(0.090, 0.137, 0.173, 0.82)     # Translucent HUD pill
+const PANEL_BG_SOLID: Color = Color(0.090, 0.137, 0.173, 0.97)
+const PRIMARY: Color = Color(0.961, 0.710, 0.267, 1.0)           # #F5B544
+const PRIMARY_DARK: Color = Color(0.757, 0.525, 0.129, 1.0)
+const PRIMARY_LIGHT: Color = Color(0.980, 0.776, 0.396, 1.0)
+const SECONDARY: Color = Color(0.863, 0.902, 0.925, 1.0)         # Soft alpine light
+const SECONDARY_ACCENT: Color = Color(0.431, 0.784, 0.647, 1.0)  # #6EC8A5
+const SUCCESS: Color = Color(0.431, 0.784, 0.647, 1.0)           # #6EC8A5
+const DANGER: Color = Color(0.878, 0.380, 0.345, 1.0)            # Muted expedition red
+const TEXT_MAIN: Color = Color(0.957, 0.965, 0.973, 1.0)         # #F4F6F8
+const TEXT_SECONDARY: Color = Color(0.667, 0.722, 0.765, 1.0)    # #AAB8C3
+const DARK_TEXT: Color = Color(0.090, 0.137, 0.173, 1.0)         # #17232C ink on primary buttons
+const BORDER_SUBTLE: Color = Color(1.0, 1.0, 1.0, 0.12)          # rgba(255,255,255,0.12)
+const BORDER_ACTIVE: Color = Color(0.961, 0.710, 0.267, 0.60)
+const MASTER_PURPLE: Color = Color(0.74, 0.50, 0.96, 1.0)
 
-const RADIUS_CARD: int = 16
-const RADIUS_BTN: int = 10
-const RADIUS_PILL: int = 14
+const RADIUS_CARD: int = 12
+const RADIUS_BTN: int = 8
+const RADIUS_PILL: int = 10
 
 
 static func make_card_style(
@@ -42,7 +44,7 @@ static func make_card_style(
 	radius: int = RADIUS_CARD,
 	pad_h: int = 24,
 	pad_v: int = 20,
-	shadow_size: int = 18
+	shadow_size: int = 10
 ) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -55,9 +57,9 @@ static func make_card_style(
 	sb.corner_radius_top_right = radius
 	sb.corner_radius_bottom_left = radius
 	sb.corner_radius_bottom_right = radius
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.46)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
 	sb.shadow_size = shadow_size
-	sb.shadow_offset = Vector2(0, 8 if shadow_size >= 14 else 3)
+	sb.shadow_offset = Vector2(0, 6 if shadow_size >= 10 else 2)
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -86,8 +88,8 @@ static func make_pill_style(tint: Color, fill_alpha: float = 0.16, border_alpha:
 
 static func make_input_style(focused: bool = false) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = BG_CARD_SUBTLE
-	sb.border_color = PRIMARY if focused else Color(0.863, 0.902, 0.925, 0.24)
+	sb.bg_color = BG_SECONDARY
+	sb.border_color = PRIMARY if focused else BORDER_SUBTLE
 	sb.border_width_left = 1
 	sb.border_width_right = 1
 	sb.border_width_top = 1
@@ -113,31 +115,55 @@ static func style_line_edit(le: LineEdit) -> void:
 
 static func style_slider(slider: HSlider) -> void:
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.063, 0.094, 0.125, 0.90)
+	track.bg_color = BG_SECONDARY
 	track.border_color = BORDER_SUBTLE
 	track.border_width_left = 1
 	track.border_width_right = 1
 	track.border_width_top = 1
 	track.border_width_bottom = 1
-	track.corner_radius_top_left = 5
-	track.corner_radius_top_right = 5
-	track.corner_radius_bottom_left = 5
-	track.corner_radius_bottom_right = 5
+	track.corner_radius_top_left = 4
+	track.corner_radius_top_right = 4
+	track.corner_radius_bottom_left = 4
+	track.corner_radius_bottom_right = 4
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = PRIMARY
-	fill.corner_radius_top_left = 5
-	fill.corner_radius_top_right = 5
-	fill.corner_radius_bottom_left = 5
-	fill.corner_radius_bottom_right = 5
+	fill.corner_radius_top_left = 4
+	fill.corner_radius_top_right = 4
+	fill.corner_radius_bottom_left = 4
+	fill.corner_radius_bottom_right = 4
 	fill.content_margin_top = 4
 	fill.content_margin_bottom = 4
 
 	slider.add_theme_stylebox_override("slider", track)
 	slider.add_theme_stylebox_override("grabber_area", fill)
 	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
+
+
+static func style_progress_bar(bar: ProgressBar) -> void:
+	var track := StyleBoxFlat.new()
+	track.bg_color = BG_SECONDARY
+	track.border_color = BORDER_SUBTLE
+	track.border_width_left = 1
+	track.border_width_right = 1
+	track.border_width_top = 1
+	track.border_width_bottom = 1
+	track.corner_radius_top_left = RADIUS_PILL
+	track.corner_radius_top_right = RADIUS_PILL
+	track.corner_radius_bottom_left = RADIUS_PILL
+	track.corner_radius_bottom_right = RADIUS_PILL
+
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = SECONDARY_ACCENT
+	fill.corner_radius_top_left = RADIUS_PILL
+	fill.corner_radius_top_right = RADIUS_PILL
+	fill.corner_radius_bottom_left = RADIUS_PILL
+	fill.corner_radius_bottom_right = RADIUS_PILL
+
+	bar.add_theme_stylebox_override("background", track)
+	bar.add_theme_stylebox_override("fill", fill)
 
 
 static func style_button(btn: Button, variant: String = "secondary") -> void:
@@ -157,37 +183,37 @@ static func style_button(btn: Button, variant: String = "secondary") -> void:
 	if variant == "primary":
 		normal.bg_color = PRIMARY
 		normal.border_color = PRIMARY_DARK
-		normal.border_width_bottom = 3
-		normal.shadow_color = Color(0.961, 0.651, 0.137, 0.28)
-		normal.shadow_size = 10
-		normal.shadow_offset = Vector2(0, 4)
+		normal.border_width_bottom = 2
+		normal.shadow_color = Color(0.0, 0.0, 0.0, 0.24)
+		normal.shadow_size = 4
+		normal.shadow_offset = Vector2(0, 2)
 
 		hover.bg_color = PRIMARY_LIGHT
 		hover.border_color = PRIMARY_DARK
-		hover.border_width_bottom = 3
-		hover.shadow_color = Color(0.961, 0.651, 0.137, 0.42)
-		hover.shadow_size = 12
-		hover.shadow_offset = Vector2(0, 4)
+		hover.border_width_bottom = 2
+		hover.shadow_color = Color(0.0, 0.0, 0.0, 0.30)
+		hover.shadow_size = 5
+		hover.shadow_offset = Vector2(0, 2)
 
-		pressed.bg_color = PRIMARY.darkened(0.10)
-		pressed.border_color = PRIMARY_DARK.darkened(0.12)
+		pressed.bg_color = PRIMARY.darkened(0.08)
+		pressed.border_color = PRIMARY_DARK.darkened(0.10)
 		pressed.border_width_bottom = 1
-		pressed.content_margin_top = 9
-		pressed.content_margin_bottom = 5
+		pressed.content_margin_top = 8
+		pressed.content_margin_bottom = 6
 
 		btn.add_theme_color_override("font_color", DARK_TEXT)
 		btn.add_theme_color_override("font_hover_color", DARK_TEXT)
 		btn.add_theme_color_override("font_focus_color", DARK_TEXT)
 		btn.add_theme_color_override("font_pressed_color", DARK_TEXT)
 	elif variant == "danger":
-		normal.bg_color = Color(DANGER.r, DANGER.g, DANGER.b, 0.18)
-		normal.border_color = Color(DANGER.r, DANGER.g, DANGER.b, 0.55)
+		normal.bg_color = Color(DANGER.r, DANGER.g, DANGER.b, 0.16)
+		normal.border_color = Color(DANGER.r, DANGER.g, DANGER.b, 0.48)
 		normal.border_width_left = 1
 		normal.border_width_right = 1
 		normal.border_width_top = 1
 		normal.border_width_bottom = 1
 
-		hover.bg_color = Color(DANGER.r, DANGER.g, DANGER.b, 0.32)
+		hover.bg_color = Color(DANGER.r, DANGER.g, DANGER.b, 0.28)
 		hover.border_color = DANGER
 		hover.border_width_left = 1
 		hover.border_width_right = 1
@@ -206,14 +232,14 @@ static func style_button(btn: Button, variant: String = "secondary") -> void:
 		btn.add_theme_color_override("font_focus_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_pressed_color", TEXT_MAIN)
 	elif variant == "success":
-		normal.bg_color = Color(SUCCESS.r, SUCCESS.g, SUCCESS.b, 0.18)
-		normal.border_color = Color(SUCCESS.r, SUCCESS.g, SUCCESS.b, 0.55)
+		normal.bg_color = Color(SUCCESS.r, SUCCESS.g, SUCCESS.b, 0.16)
+		normal.border_color = Color(SUCCESS.r, SUCCESS.g, SUCCESS.b, 0.48)
 		normal.border_width_left = 1
 		normal.border_width_right = 1
 		normal.border_width_top = 1
 		normal.border_width_bottom = 1
 
-		hover.bg_color = Color(SUCCESS.r, SUCCESS.g, SUCCESS.b, 0.32)
+		hover.bg_color = Color(SUCCESS.r, SUCCESS.g, SUCCESS.b, 0.28)
 		hover.border_color = SUCCESS
 		hover.border_width_left = 1
 		hover.border_width_right = 1
@@ -232,15 +258,15 @@ static func style_button(btn: Button, variant: String = "secondary") -> void:
 		btn.add_theme_color_override("font_focus_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_pressed_color", TEXT_MAIN)
 	elif variant == "ghost":
-		normal.bg_color = Color(0.125, 0.169, 0.208, 0.48)
-		normal.border_color = Color(0.863, 0.902, 0.925, 0.18)
+		normal.bg_color = Color(BG_PANEL.r, BG_PANEL.g, BG_PANEL.b, 0.56)
+		normal.border_color = BORDER_SUBTLE
 		normal.border_width_left = 1
 		normal.border_width_right = 1
 		normal.border_width_top = 1
 		normal.border_width_bottom = 1
 
-		hover.bg_color = Color(0.18, 0.24, 0.30, 0.85)
-		hover.border_color = PRIMARY
+		hover.bg_color = BG_SECONDARY
+		hover.border_color = BORDER_ACTIVE
 		hover.border_width_left = 1
 		hover.border_width_right = 1
 		hover.border_width_top = 1
@@ -253,26 +279,26 @@ static func style_button(btn: Button, variant: String = "secondary") -> void:
 		pressed.border_width_top = 1
 		pressed.border_width_bottom = 1
 
-		btn.add_theme_color_override("font_color", SECONDARY)
+		btn.add_theme_color_override("font_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_hover_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_focus_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_pressed_color", PRIMARY)
 	else:
-		normal.bg_color = Color(0.165, 0.216, 0.267, 0.90)
-		normal.border_color = Color(0.863, 0.902, 0.925, 0.20)
+		normal.bg_color = BG_SECONDARY
+		normal.border_color = BORDER_SUBTLE
 		normal.border_width_left = 1
 		normal.border_width_right = 1
 		normal.border_width_top = 1
 		normal.border_width_bottom = 2
 
-		hover.bg_color = Color(0.215, 0.278, 0.340, 0.96)
-		hover.border_color = Color(0.961, 0.651, 0.137, 0.72)
+		hover.bg_color = Color(0.184, 0.259, 0.314, 0.96)
+		hover.border_color = BORDER_ACTIVE
 		hover.border_width_left = 1
 		hover.border_width_right = 1
 		hover.border_width_top = 1
 		hover.border_width_bottom = 2
 
-		pressed.bg_color = BG_CARD_SUBTLE
+		pressed.bg_color = BG_PANEL
 		pressed.border_color = PRIMARY
 		pressed.border_width_left = 1
 		pressed.border_width_right = 1
@@ -281,14 +307,14 @@ static func style_button(btn: Button, variant: String = "secondary") -> void:
 		pressed.content_margin_top = 8
 		pressed.content_margin_bottom = 6
 
-		btn.add_theme_color_override("font_color", SECONDARY)
+		btn.add_theme_color_override("font_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_hover_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_focus_color", TEXT_MAIN)
 		btn.add_theme_color_override("font_pressed_color", PRIMARY)
 
 	var disabled_sb := StyleBoxFlat.new()
-	disabled_sb.bg_color = Color(0.08, 0.11, 0.14, 0.65)
-	disabled_sb.border_color = Color(0.45, 0.52, 0.60, 0.20)
+	disabled_sb.bg_color = Color(0.090, 0.137, 0.173, 0.58)
+	disabled_sb.border_color = Color(1.0, 1.0, 1.0, 0.08)
 	disabled_sb.border_width_left = 1
 	disabled_sb.border_width_right = 1
 	disabled_sb.border_width_top = 1
@@ -307,7 +333,7 @@ static func style_button(btn: Button, variant: String = "secondary") -> void:
 	btn.add_theme_stylebox_override("focus", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_stylebox_override("disabled", disabled_sb)
-	btn.add_theme_color_override("font_disabled_color", Color(0.48, 0.55, 0.62, 0.80))
+	btn.add_theme_color_override("font_disabled_color", Color(0.667, 0.722, 0.765, 0.45))
 
 
 static func get_difficulty_color(diff_name: String) -> Color:
@@ -337,11 +363,11 @@ static func animate_panel_in(panel: Control, host: Node, reduced_motion: bool) -
 		return
 	# Keep alpha at 1.0 so panels never render blank/invisible on WebGL exports
 	panel.pivot_offset = panel.size * 0.5
-	panel.scale = Vector2(0.97, 0.97)
+	panel.scale = Vector2(0.98, 0.98)
 	var tw := host.create_tween()
 	tw.set_ease(Tween.EASE_OUT)
 	tw.set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.16)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.14)
 
 
 static func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -381,9 +407,9 @@ static func create_mountain_emblem(size: int = 64) -> ImageTexture:
 				var lx: float = lerp(r_peak_x, rx0, t)
 				var rx: float = lerp(r_peak_x, rx1, t)
 				if p.x >= lx and p.x <= rx:
-					var shade := SECONDARY.darkened(0.45) if p.x < r_peak_x else Color(0.18, 0.25, 0.32)
+					var shade := BG_SECONDARY.lightened(0.28) if p.x < r_peak_x else BG_SECONDARY
 					if t < 0.28:
-						shade = TEXT_MAIN if p.x < r_peak_x else SECONDARY.darkened(0.12)
+						shade = TEXT_MAIN if p.x < r_peak_x else TEXT_SECONDARY.lightened(0.16)
 					col = shade
 
 			# Main Everest hero peak (center-left)
@@ -397,12 +423,12 @@ static func create_mountain_emblem(size: int = 64) -> ImageTexture:
 				var lx2: float = lerp(m_peak_x, mx0, t2)
 				var rx2: float = lerp(m_peak_x, mx1, t2)
 				if p.x >= lx2 and p.x <= rx2:
-					var shade2 := Color(0.24, 0.33, 0.42) if p.x < m_peak_x else Color(0.11, 0.17, 0.23)
+					var shade2 := BG_SECONDARY.lightened(0.16) if p.x < m_peak_x else BG_PANEL
 					if t2 < 0.30 + sin(p.x * 0.35) * 0.04:
-						shade2 = TEXT_MAIN if p.x < m_peak_x else SECONDARY.darkened(0.18)
+						shade2 = TEXT_MAIN if p.x < m_peak_x else TEXT_SECONDARY.lightened(0.10)
 					col = shade2
 
-			# Orange summit flag dot
+			# Primary accent horizon ridge
 			if p.y >= fsize * 0.84 and p.y <= fsize * 0.89 and p.x >= fsize * 0.08 and p.x <= fsize * 0.92:
 				col = PRIMARY
 
@@ -415,7 +441,7 @@ static func create_gear_icon(size: int = 48) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var c := Vector2(float(size - 1) * 0.5, float(size - 1) * 0.5)
-	var fg := SECONDARY
+	var fg := TEXT_MAIN
 	for y in range(size):
 		for x in range(size):
 			var p := Vector2(float(x), float(y)) - c
@@ -433,7 +459,7 @@ static func create_gear_icon(size: int = 48) -> ImageTexture:
 static func create_pause_icon(size: int = 40) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var fg := SECONDARY
+	var fg := TEXT_MAIN
 	var bar_w: float = float(size) * 0.18
 	var bar_h: float = float(size) * 0.58
 	var top_y: float = (float(size) - bar_h) * 0.5

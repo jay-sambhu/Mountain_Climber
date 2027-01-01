@@ -91,6 +91,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause_game()
 		elif state == GameState.PAUSED:
 			_resume_game()
+		elif state == GameState.MENU:
+			if ui.settings_panel and ui.settings_panel.visible:
+				ui._close_overlay()
+			elif (ui.level_panel and ui.level_panel.visible) or (ui.store_panel and ui.store_panel.visible) or (ui.help_panel and ui.help_panel.visible) or (ui.about_panel and ui.about_panel.visible) or (ui.mobile_rank_panel and ui.mobile_rank_panel.visible):
+				ui.show_menu()
 
 
 func _process(delta: float) -> void:
