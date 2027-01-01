@@ -151,6 +151,7 @@ var settings_sfx_label: Label
 var settings_mute_btn: Button
 var settings_touch_btn: Button
 var settings_quality_btn: Button
+var _quality_seg_btns: Dictionary = {}
 var settings_auto_jump_btn: Button
 var settings_fullscreen_btn: Button
 var settings_motion_btn: Button
@@ -736,16 +737,16 @@ func _build_ui(season_info: Dictionary) -> void:
 	var levels_btn := Button.new()
 	levels_btn.text = "Mountains & Levels"
 	levels_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	levels_btn.custom_minimum_size = Vector2(0, 44)
-	UIThemeScript.style_button(levels_btn, "secondary")
+	levels_btn.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(levels_btn, "floating")
 	levels_btn.pressed.connect(func(): ui_clicked.emit(); show_levels())
 	action_row.add_child(levels_btn)
 
 	var store_btn := Button.new()
 	store_btn.text = "Base Camp Store"
 	store_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	store_btn.custom_minimum_size = Vector2(0, 44)
-	UIThemeScript.style_button(store_btn, "secondary")
+	store_btn.custom_minimum_size = Vector2(0, 42)
+	UIThemeScript.style_button(store_btn, "floating")
 	store_btn.pressed.connect(func(): ui_clicked.emit(); show_store("flags"))
 	action_row.add_child(store_btn)
 
@@ -1393,96 +1394,117 @@ func _build_ui(season_info: Dictionary) -> void:
 
 	_build_touch_controls()
 
-	# --- PAUSE PANEL ---
-	pause_panel = _make_centered_panel(340)
+	# --- FIREWATCH-STYLE FRAMELESS FLOATING PAUSE MENU ---
+	pause_panel = PanelContainer.new()
+	pause_panel.custom_minimum_size = Vector2(280, 0)
+	pause_panel.anchor_left = 0.5
+	pause_panel.anchor_right = 0.5
+	pause_panel.anchor_top = 0.5
+	pause_panel.anchor_bottom = 0.5
+	pause_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pause_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	pause_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	add_child(pause_panel)
+
 	var pause_vbox := VBoxContainer.new()
-	pause_vbox.add_theme_constant_override("separation", 10)
+	pause_vbox.add_theme_constant_override("separation", 8)
 	pause_panel.add_child(pause_vbox)
 
-	var pause_badge := Label.new()
-	pause_badge.text = "EXPEDITION PAUSED"
-	pause_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_badge.add_theme_font_size_override("font_size", 11)
-	pause_badge.add_theme_color_override("font_color", UIThemeScript.TEXT_SECONDARY)
-	pause_vbox.add_child(pause_badge)
+	var pause_logo := TextureRect.new()
+	pause_logo.texture = _icon_mountain
+	pause_logo.custom_minimum_size = Vector2(44, 44)
+	pause_logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pause_vbox.add_child(pause_logo)
 
 	var pause_title := Label.new()
 	pause_title.text = "PAUSED"
 	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_title.add_theme_font_size_override("font_size", 28)
-	pause_title.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	pause_title.add_theme_font_size_override("font_size", 36)
+	pause_title.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	UIThemeScript.add_text_shadow(pause_title, 0.85)
 	pause_vbox.add_child(pause_title)
 
+	pause_vbox.add_child(UIThemeScript.make_accent_rule(180.0))
+
 	var resume_btn := Button.new()
-	resume_btn.text = "Resume Climb"
-	resume_btn.icon = _icon_play
-	resume_btn.custom_minimum_size = Vector2(0, 46)
-	UIThemeScript.style_button(resume_btn, "primary")
+	resume_btn.text = "RESUME"
+	resume_btn.custom_minimum_size = Vector2(0, 44)
+	resume_btn.add_theme_font_size_override("font_size", 18)
+	UIThemeScript.style_button(resume_btn, "floating")
 	resume_btn.pressed.connect(func(): ui_clicked.emit(); resume_pressed.emit())
 	pause_vbox.add_child(resume_btn)
 
 	var restart_btn := Button.new()
-	restart_btn.text = "Restart Level"
-	restart_btn.custom_minimum_size = Vector2(0, 42)
-	UIThemeScript.style_button(restart_btn, "secondary")
+	restart_btn.text = "RESTART LEVEL"
+	restart_btn.custom_minimum_size = Vector2(0, 40)
+	restart_btn.add_theme_font_size_override("font_size", 15)
+	UIThemeScript.style_button(restart_btn, "text")
 	restart_btn.pressed.connect(func(): ui_clicked.emit(); restart_pressed.emit())
 	pause_vbox.add_child(restart_btn)
 
 	var pause_settings_btn := Button.new()
-	pause_settings_btn.text = "Settings"
-	pause_settings_btn.custom_minimum_size = Vector2(0, 42)
-	UIThemeScript.style_button(pause_settings_btn, "secondary")
+	pause_settings_btn.text = "SETTINGS"
+	pause_settings_btn.custom_minimum_size = Vector2(0, 40)
+	pause_settings_btn.add_theme_font_size_override("font_size", 15)
+	UIThemeScript.style_button(pause_settings_btn, "text")
 	pause_settings_btn.pressed.connect(func(): ui_clicked.emit(); show_settings())
 	pause_vbox.add_child(pause_settings_btn)
 
+	pause_vbox.add_child(UIThemeScript.make_accent_rule(120.0))
+
 	var menu_btn := Button.new()
-	menu_btn.text = "Main Menu"
-	menu_btn.custom_minimum_size = Vector2(0, 42)
-	UIThemeScript.style_button(menu_btn, "danger")
+	menu_btn.text = "MAIN MENU"
+	menu_btn.custom_minimum_size = Vector2(0, 40)
+	menu_btn.add_theme_font_size_override("font_size", 14)
+	UIThemeScript.style_button(menu_btn, "text")
 	menu_btn.pressed.connect(func(): ui_clicked.emit(); menu_pressed.emit())
 	pause_vbox.add_child(menu_btn)
 
-	# --- VICTORY / SUMMIT PANEL (top-center so confetti & orbit cam stay clear!) ---
+	# --- CLIMBER-STYLE FRAMELESS FLOATING VICTORY / SUMMIT OVERLAY ---
 	finish_panel = PanelContainer.new()
-	finish_panel.custom_minimum_size = Vector2(480, 0)
+	finish_panel.custom_minimum_size = Vector2(460, 0)
 	finish_panel.anchor_left = 0.5
 	finish_panel.anchor_right = 0.5
-	finish_panel.anchor_top = 0.04
-	finish_panel.anchor_bottom = 0.04
+	finish_panel.anchor_top = 0.05
+	finish_panel.anchor_bottom = 0.05
 	finish_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	finish_panel.add_theme_stylebox_override("panel", UIThemeScript.make_card_style(Color(0.063, 0.094, 0.125, 0.90), UIThemeScript.BORDER_ACTIVE, 16, 22, 18, 16))
+	finish_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(finish_panel)
 	var fin_vbox := VBoxContainer.new()
-	fin_vbox.add_theme_constant_override("separation", 10)
+	fin_vbox.add_theme_constant_override("separation", 8)
 	finish_panel.add_child(fin_vbox)
 
 	var fin_badge := Label.new()
 	fin_badge.text = "SUMMIT ACHIEVED"
 	fin_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fin_badge.add_theme_font_size_override("font_size", 11)
-	fin_badge.add_theme_color_override("font_color", UIThemeScript.SUCCESS)
+	fin_badge.add_theme_font_size_override("font_size", 12)
+	fin_badge.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	UIThemeScript.add_text_shadow(fin_badge, 0.85)
 	fin_vbox.add_child(fin_badge)
 
 	finish_title_label = Label.new()
-	finish_title_label.text = "CONGRATULATIONS!"
+	finish_title_label.text = "SUMMIT REACHED"
 	finish_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	finish_title_label.add_theme_font_size_override("font_size", 28)
-	finish_title_label.add_theme_color_override("font_color", UIThemeScript.PRIMARY)
+	finish_title_label.add_theme_font_size_override("font_size", 36)
+	finish_title_label.add_theme_color_override("font_color", UIThemeScript.TEXT_MAIN)
+	UIThemeScript.add_text_shadow(finish_title_label, 0.90)
 	fin_vbox.add_child(finish_title_label)
 
 	finish_sub_label = Label.new()
 	finish_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	finish_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	finish_sub_label.add_theme_font_size_override("font_size", 13)
+	finish_sub_label.add_theme_font_size_override("font_size", 14)
 	finish_sub_label.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
+	UIThemeScript.add_text_shadow(finish_sub_label, 0.85)
 	fin_vbox.add_child(finish_sub_label)
 
 	var stat_row := HBoxContainer.new()
-	stat_row.add_theme_constant_override("separation", 8)
+	stat_row.add_theme_constant_override("separation", 10)
 	fin_vbox.add_child(stat_row)
 
 	finish_stat_time = _make_stat_box(stat_row, "TIME", "00:00", UIThemeScript.TEXT_MAIN)
-	finish_stat_best = _make_stat_box(stat_row, "BEST", "--:--", UIThemeScript.SECONDARY)
+	finish_stat_best = _make_stat_box(stat_row, "BEST", "--:--", UIThemeScript.SECONDARY_ACCENT)
 	finish_stat_reward = _make_stat_box(stat_row, "REWARD", "+2", UIThemeScript.PRIMARY)
 
 	var fin_btn_row := HBoxContainer.new()
@@ -1610,19 +1632,32 @@ func _build_ui(season_info: Dictionary) -> void:
 	left_vb.add_child(HSeparator.new())
 	left_vb.add_child(_make_section_label("Graphics"))
 
+	# Segmented Quality Selector (GAME SETTINGS inspiration: Auto | Low | Med | High | Ultra)
+	var q_lbl := Label.new()
+	q_lbl.text = "Graphic Quality"
+	q_lbl.add_theme_font_size_override("font_size", 12)
+	q_lbl.add_theme_color_override("font_color", UIThemeScript.SECONDARY)
+	left_vb.add_child(q_lbl)
+
+	var q_seg_row := HBoxContainer.new()
+	q_seg_row.add_theme_constant_override("separation", 2)
+	left_vb.add_child(q_seg_row)
+	for q_mode in ["auto", "low", "med", "high", "ultra"]:
+		var qb := Button.new()
+		qb.text = q_mode.capitalize()
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qb.custom_minimum_size = Vector2(0, 32)
+		UIThemeScript.style_button(qb, "seg_on" if quality_mode == q_mode else "seg_off")
+		var q_copy: String = q_mode
+		qb.pressed.connect(func(): ui_clicked.emit(); _on_set_quality(q_copy))
+		q_seg_row.add_child(qb)
+		_quality_seg_btns[q_mode] = qb
+
 	var gfx_grid := GridContainer.new()
 	gfx_grid.columns = 2
 	gfx_grid.add_theme_constant_override("h_separation", 8)
 	gfx_grid.add_theme_constant_override("v_separation", 8)
 	left_vb.add_child(gfx_grid)
-
-	settings_quality_btn = Button.new()
-	settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
-	settings_quality_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_quality_btn.custom_minimum_size = Vector2(0, 36)
-	UIThemeScript.style_button(settings_quality_btn, "secondary")
-	settings_quality_btn.pressed.connect(func(): ui_clicked.emit(); _on_cycle_quality())
-	gfx_grid.add_child(settings_quality_btn)
 
 	settings_motion_btn = Button.new()
 	settings_motion_btn.text = "Motion: Reduced" if reduced_motion else "Motion: Full"
@@ -1635,10 +1670,11 @@ func _build_ui(season_info: Dictionary) -> void:
 	settings_fullscreen_btn = Button.new()
 	var fs_now: int = DisplayServer.window_get_mode()
 	settings_fullscreen_btn.text = "Windowed" if (fs_now == DisplayServer.WINDOW_MODE_FULLSCREEN or fs_now == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN) else "Fullscreen"
+	settings_fullscreen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_fullscreen_btn.custom_minimum_size = Vector2(0, 36)
 	UIThemeScript.style_button(settings_fullscreen_btn, "secondary")
 	settings_fullscreen_btn.pressed.connect(func(): ui_clicked.emit(); _on_toggle_fullscreen())
-	left_vb.add_child(settings_fullscreen_btn)
+	gfx_grid.add_child(settings_fullscreen_btn)
 
 	# RIGHT COLUMN CARD: CONTROLS + CLIMBER PROFILE
 	var right_card := PanelContainer.new()
@@ -2305,7 +2341,10 @@ func _on_reset_settings() -> void:
 	settings_sens_slider.value = mouse_sens
 	settings_music_slider.value = music_volume
 	settings_sfx_slider.value = sfx_volume
-	settings_quality_btn.text = "Quality: Auto"
+	for qk in _quality_seg_btns.keys():
+		UIThemeScript.style_button(_quality_seg_btns[qk], "seg_on" if qk == quality_mode else "seg_off")
+	if settings_quality_btn:
+		settings_quality_btn.text = "Quality: Auto"
 	settings_auto_jump_btn.text = "Auto Jump: OFF"
 	settings_motion_btn.text = "Motion: Full"
 	sensitivity_changed.emit(mouse_sens)
@@ -2447,14 +2486,20 @@ func _on_toggle_auto_jump() -> void:
 	auto_jump_changed.emit(auto_jump_enabled)
 
 
-func _on_cycle_quality() -> void:
-	var modes: Array[String] = ["auto", "low", "med", "high", "ultra"]
-	var idx: int = modes.find(quality_mode)
-	quality_mode = modes[(idx + 1) % modes.size()]
+func _on_set_quality(mode: String) -> void:
+	quality_mode = mode
+	for qk in _quality_seg_btns.keys():
+		UIThemeScript.style_button(_quality_seg_btns[qk], "seg_on" if qk == quality_mode else "seg_off")
 	if settings_quality_btn:
 		settings_quality_btn.text = "Quality: %s" % quality_mode.capitalize()
 	_save_profile()
 	quality_mode_changed.emit(quality_mode)
+
+
+func _on_cycle_quality() -> void:
+	var modes: Array[String] = ["auto", "low", "med", "high", "ultra"]
+	var idx: int = modes.find(quality_mode)
+	_on_set_quality(modes[(idx + 1) % modes.size()])
 
 
 func _focus_first(node: Node) -> bool:
